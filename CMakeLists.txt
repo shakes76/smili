@@ -191,6 +191,10 @@ IF(BUILD_APPLICATIONS)
     add_subdirectory (apps)
 ENDIF(BUILD_APPLICATIONS)
 
+IF(BUILD_TESTS)
+    enable_testing()
+ENDIF(BUILD_TESTS)
+
 IF(PYTHON_BINDINGS)
   IF(NOT BUILD_MILXQT)
     MESSAGE(FATAL_ERROR "** Python Bindings require BUILD_GUI_RELATED=ON (milx-Qt).")
@@ -205,6 +209,5 @@ IF(PYTHON_BINDINGS)
 ENDIF(PYTHON_BINDINGS)
 
 IF(BUILD_TESTS)
-    enable_testing()
     add_subdirectory (tests)
 ENDIF(BUILD_TESTS)

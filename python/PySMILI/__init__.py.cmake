@@ -29,6 +29,8 @@ def _setup_windows_dll_paths() -> None:
     for rel in (
         os.path.join("..", "..", "bin", "Release"),
         os.path.join("..", "..", "bin", "RelWithDebInfo"),
+        os.path.join("..", "..", "bin", "MinSizeRel"),
+        os.path.join("..", "..", "bin", "Debug"),
         os.path.join("..", "..", "bin"),
         os.path.join("..", "..", "lib"),
     ):
