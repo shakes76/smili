@@ -19,8 +19,9 @@ This directory contains the phase-by-phase technical audit, root-cause analysis,
 
 ## Phase Documentation Index
 
+- **[Project Handover Document](HANDOVER.md)** — Completed work, verification status, architectural invariants, and remaining tasks (Phase 6 & follow-ups).
 - **[Phase 1: CMake & Build System Audit, Fixes & Verification](phase1-cmake-audit.md)** *(Completed — `b971431`, `31da423`)*
-- **[Phase 2: VTK 9.6 & ITK 5.4 Core & Rendering Pipeline Review, Fixes & Verification](phase2-vtk9-itk5-pipeline.md)** *(Completed — `b6e1191`)*
+- **[Phase 2: VTK 9.6 & ITK 5.4 Core & Rendering Pipeline Review, Fixes & Verification](phase2-vtk9-itk5-pipeline.md)** *(Completed — `b6e1191`, `62d72e6`, `abfe18c`)*
 - **[Phase 3: Qt 6 GUI Architecture & `sMILX` Stability Review, Fixes & Verification](phase3-qt6-gui-stability.md)** *(Completed — `a8f1753`)*
 - **[Phase 4: Biomedical Imaging & Scientific Visualization Assessment, Fixes & Verification](phase4-medical-imaging-workflows.md)** *(Completed — `74b9f85`, `d3c7f39`)*
 - **[Phase 5: Final End-to-End Verification, Consolidated Report & Future Roadmap](phase5-remediation-roadmap.md)** *(Completed — `43f1cab`)*

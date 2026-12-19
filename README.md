@@ -48,7 +48,7 @@ SMILI has been modernized to build and run against **Qt 6**, **VTK 9**, and **IT
 | **Qt** | **Qt 6.x** (tested on **6.10.2**) | Requires `Core`, `Gui`, `Widgets`, `OpenGL`, `OpenGLWidgets`, `WebEngineWidgets`, `UiTools` |
 | **VTK** | **VTK 9.x** (tested on **9.6.0**) | Built with Qt 6 support (`VTK_GROUP_ENABLE_Qt=YES`, `VTK::GUISupportQt`) |
 | **ITK** | **ITK 5.x** (tested on **5.4.3**) | Built with `Module_ITKVtkGlue=ON` (`ITKVtkGlue` bridged to VTK 9) |
-| **Python Bindings (Optional)** | **Python 3.x + PySide6 / Shiboken6** | Used when `BUILD_PYSMILI=ON` |
+| **Python Bindings (Optional)** | **Python 3.x + PySide6 / Shiboken6** | Used when `PYTHON_BINDINGS=ON` |
 
 > **Legacy Toolchain Note**: Historical builds using ITK 3.20+/4.x, VTK 5.8–7.x, and Qt 4/5 are preserved in the [`topic-qt5`](https://github.com/shakes76/smili/tree/topic-qt5) branch and legacy CMake fallbacks. Pre-requisite archives for older releases can also be found on [SourceForge](https://sourceforge.net/projects/smili-project/files/Dependencies/).
 
@@ -64,12 +64,13 @@ cmake -S . -B build-vs2022 -G "Visual Studio 17 2022" -A x64 `
   -DITK_DIR="D:/Dev/InsightToolkit-5.4.3/build-vs2022" `
   -DCMAKE_PREFIX_PATH="D:/Qt/6.10.2/msvc2022_64" `
   -DBUILD_SHARED_LIBS=ON `
-  -DBUILD_CLI_APPS=ON `
-  -DBUILD_GUI_APPS=ON `
+  -DBUILD_GUI_RELATED=ON `
+  -DBUILD_APPLICATIONS=ON `
   -DBUILD_VIEWER=ON `
   -DBUILD_PLUGINS=ON `
-  -DBUILD_EXAMPLES=ON `
-  -DBUILD_TESTING=ON
+  -DBUILD_DICOM_PLUGIN=ON `
+  -DBUILD_ANIMATE_PLUGIN=ON `
+  -DBUILD_TESTS=ON
 
 cmake --build build-vs2022 --config Release --parallel 8
 ```
@@ -82,11 +83,13 @@ On Windows, the build system automatically places all libraries (`vtk-ext.dll`, 
 mkdir build && cd build
 cmake .. \
   -DBUILD_SHARED_LIBS=ON \
-  -DBUILD_CLI_APPS=ON \
-  -DBUILD_GUI_APPS=ON \
+  -DBUILD_GUI_RELATED=ON \
+  -DBUILD_APPLICATIONS=ON \
   -DBUILD_VIEWER=ON \
   -DBUILD_PLUGINS=ON \
-  -DBUILD_TESTING=ON
+  -DBUILD_DICOM_PLUGIN=ON \
+  -DBUILD_ANIMATE_PLUGIN=ON \
+  -DBUILD_TESTS=ON
 cmake --build . --parallel
 ```
 
@@ -127,6 +130,7 @@ Following the initial migration of SMILI from Qt 4 / VTK 7 to Qt 6 / VTK 9, a st
 ## Documentation Index
 
 ### 1. Gemini Code Review & Remediation Reports (`docs/review/`)
+- **[Project Handover Document (`docs/review/HANDOVER.md`)](docs/review/HANDOVER.md)** — Completed work, verification status, architectural invariants, and remaining tasks (Phase 6 & follow-ups).
 - **[Review Overview & Index (`docs/review/README.md`)](docs/review/README.md)** — Specialist agent roles, toolchain matrix, and phase index.
 - **[Phase 1: CMake & Build System Audit (`docs/review/phase1-cmake-audit.md`)](docs/review/phase1-cmake-audit.md)**
 - **[Phase 2: VTK 9.6 & ITK 5.4 Core & Rendering Pipeline (`docs/review/phase2-vtk9-itk5-pipeline.md`)](docs/review/phase2-vtk9-itk5-pipeline.md)**
@@ -162,7 +166,7 @@ Following the initial migration of SMILI from Qt 4 / VTK 7 to Qt 6 / VTK 9, a st
 
 ## Plugins & Scripting for `sMILX`
 
-- **DICOM Plugin (`plugin/dicom/`)**: Built automatically when `BUILD_PLUGINS=ON` using ITK's GDCM DICOM series reader/browser.
-- **Animate Plugin (`plugin/animate/`)**: Built automatically when `BUILD_PLUGINS=ON` for generating movies and camera orbit animations (supports FFMPEG/AVI/Ogg writers depending on VTK configuration).
-- **Python Bindings (`PySMILI` / `src/py/Shiboken/`)**: Enabled via `-DBUILD_PYSMILI=ON` using PySide6/Shiboken6. A roadmap for cross-platform Windows & Linux `PythonQt` and `Shiboken6` modernization is detailed in [Phase 5 Section 4 (`docs/review/phase5-remediation-roadmap.md`)](docs/review/phase5-remediation-roadmap.md#4-roadmap-for-phase-6-cross-platform-python-bindings-pythonqt--shiboken6).
+- **DICOM Plugin (`plugin/dicom/`)**: Built when `BUILD_PLUGINS=ON` and `BUILD_DICOM_PLUGIN=ON` using ITK's GDCM DICOM series reader/browser.
+- **Animate Plugin (`plugin/animate/`)**: Built when `BUILD_PLUGINS=ON` and `BUILD_ANIMATE_PLUGIN=ON` for generating movies and camera orbit animations (supports FFMPEG/AVI/Ogg writers depending on VTK configuration).
+- **Python Bindings (`PySMILI` / `python/PySMILI/`)**: Enabled via `-DPYTHON_BINDINGS=ON` using PySide6/Shiboken6. A roadmap for cross-platform Windows & Linux `PythonQt` and `Shiboken6` modernization is detailed in [Phase 5 Section 4 (`docs/review/phase5-remediation-roadmap.md`)](docs/review/phase5-remediation-roadmap.md#4-roadmap-for-phase-6-cross-platform-python-bindings-pythonqt--shiboken6).
 - **Batch & Automation Scripts (`scripts/`)**: Example scripts for `sMILX` (`smilx_*`) and multiprocessing batch scripts (`batch_*`) for CLI/GUI tools (`milxOverlay`, etc.) are provided in the [`scripts/`](scripts/) directory.

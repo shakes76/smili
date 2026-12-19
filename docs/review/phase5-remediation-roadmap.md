@@ -86,13 +86,13 @@ Total Test time (real) =   2.17 sec
 
 Per the project review scope, **Phase 6** will focus on auditing, modernizing, and verifying SMILI's dual Python integration pathways across **Windows** and **Linux**:
 
-### 4.1 Shiboken6 (`PySMILI`) Standalone & Interactive Bindings (`bindings/shiboken6`)
+### 4.1 Shiboken6 (`PySMILI`) Standalone & Interactive Bindings (`python/PySMILI`)
 - **Current State**:
-  - [`bindings/shiboken6/CMakeLists.txt`](../../bindings/shiboken6/CMakeLists.txt) and [`bindings/shiboken6/pysmili.xml`](../../bindings/shiboken6/pysmili.xml) wrap `milxQtMain`, `milxQtWindow`, `milxQtRenderWindow`, `milxQtFile`, `milxQtImage`, `milxQtModel`, and `milxQtPlot` using Shiboken6 / PySide6 (`NumPy` array conversion enabled via `<primitive-type name="std::vector"/>` / array views).
+  - [`python/CMakeLists.txt`](../../python/CMakeLists.txt), [`python/PySMILI/CMakeLists.txt`](../../python/PySMILI/CMakeLists.txt), [`python/PySMILI/typesystem_pyside6_smili.xml`](../../python/PySMILI/typesystem_pyside6_smili.xml), and [`python/PySMILI/smili_global.h`](../../python/PySMILI/smili_global.h) wrap `milxQtMain`, `milxQtWindow`, `milxQtRenderWindow`, `milxQtFile`, `milxQtImage`, `milxQtModel`, and `milxQtPlot` using Shiboken6 / PySide6 (`NumPy` array conversion enabled via `<primitive-type name="std::vector"/>` / array views).
   - Phase 4 already resolved critical C++ array-bridge lifetime and tuple-count bugs in [`milxQtModel::SetInput(const std::vector<double>&)`](../../src/Qt/milxQtModel.cpp), [`milxQtModel::getData()`](../../src/Qt/milxQtModel.cpp), and [`milxQtImage::setData(const std::vector<float>&, ...)`](../../src/Qt/milxQtImage.cpp) that previously affected `PySMILI`.
-- **Phase 6 Action Items for `bindings/shiboken6`**:
-  1. Replace hardcoded Windows/Linux paths or environment assumptions in [`bindings/shiboken6/CMakeLists.txt`](../../bindings/shiboken6/CMakeLists.txt) with portable CMake `find_package(Python3 COMPONENTS Interpreter Development NumPy REQUIRED)` and `shiboken6` / `PySide6` discovery that works out-of-the-box on both Windows (`MSVC`) and Linux (`GCC`/`Clang`).
-  2. Audit [`bindings/shiboken6/pysmili.xml`](../../bindings/shiboken6/pysmili.xml) and [`bindings/shiboken6/pysmili.h`](../../bindings/shiboken6/pysmili.h) against VTK 9.6 and Qt 6.10 headers to ensure `shiboken6` generator include paths (`get_target_property(..., INTERFACE_INCLUDE_DIRECTORIES)`) resolve cleanly without missing `VTK::*` or `ITK` headers.
+- **Phase 6 Action Items for `python/PySMILI`**:
+  1. Replace hardcoded Windows/Linux paths or environment assumptions (e.g., `Python3_ROOT_DIR`) in [`python/CMakeLists.txt`](../../python/CMakeLists.txt) with portable CMake `find_package(Python3 COMPONENTS Interpreter Development NumPy REQUIRED)` and `shiboken6` / `PySide6` discovery that works out-of-the-box on both Windows (`MSVC`) and Linux (`GCC`/`Clang`).
+  2. Audit [`python/PySMILI/typesystem_pyside6_smili.xml`](../../python/PySMILI/typesystem_pyside6_smili.xml) and [`python/PySMILI/smili_global.h`](../../python/PySMILI/smili_global.h) against VTK 9.6/9.7 and Qt 6.10 headers to ensure `shiboken6` generator include paths (`get_target_property(..., INTERFACE_INCLUDE_DIRECTORIES)`) resolve cleanly without missing `VTK::*` or `ITK` headers.
   3. Add automated CTest Python tests importing `PySMILI` and verifying round-trip NumPy <-> `milxQtImage` / `milxQtModel` workflows.
 
 ### 4.2 Embedded `PythonQt` Scripting Console Plugin (`plugin/python`)
