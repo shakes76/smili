@@ -40,9 +40,9 @@ The structured 5-phase **VTK 9.6 / ITK 5.4 / Qt 6.10** code review, remediation,
 | **Phase 4** | Biomedical imaging orientation, multi-component/4D volumes, mesh collections, VNL & `std::vector` array bridges | **Completed & Verified** | `74b9f85` | [`phase4-medical-imaging-workflows.md`](phase4-medical-imaging-workflows.md) |
 | **Phase 5** | End-to-end verification (`8/8` CTest passed), consolidated review report & Phase 6 roadmap | **Completed & Verified** | `43f1cab` | [`phase5-remediation-roadmap.md`](phase5-remediation-roadmap.md) |
 | **Hotfixes** | Windows DLL deployment, NIfTI-to-mesh registration fix, README update, VTK 9.7.1 compatibility + VTK 5–8 guards | **Completed & Verified** | `31da423`, `d3c7f39`, `9d252f4`, `62d72e6`, `abfe18c` | See Section 3 |
-| **Phase 6** | **Cross-Platform Python Bindings (`PySMILI` / Shiboken6 & `PythonQt` plugin) on Windows & Linux** | **Outstanding (Deferred as Planned)** | — | Target: `phase6-python-shiboken-bindings.md` |
+| **Phase 6** | **Shiboken6 (`PySMILI`) Python Bindings, NumPy/VTK Bridges & Pytest Suite** *(Note: `plugin/python` / `PythonQt` remains deferred)* | **Completed & Verified (Linux)** | `171cf71`, `3ce5802`, `1a31eb1`, `35bfc8e` | [`phase6-python-shiboken-bindings.md`](phase6-python-shiboken-bindings.md) |
 
-> **Short answer**: Phases 1–5 and all post-review hotfixes are **complete**. The only item remaining from the original plan is **Phase 6 (Python/Shiboken6 and PythonQt bindings)**, alongside recommended post-plan QA/plugin/Linux follow-ups in Section 7.
+> **Short answer**: Phases 1–5, all post-review hotfixes, and **Phase 6 (`PySMILI` Shiboken6 bindings, NumPy/VTK bridges, and 46-test pytest suite)** are **complete and verified** (`11/11` CTests passing on Arch Linux with Qt 6.12.1, VTK 9.7.2, ITK 5.4.8, PySide6/Shiboken6 6.12.1, Python 3.14.10, NumPy 2.5.5). Only the embedded `PythonQt` plugin (`plugin/python/`, `BUILD_PYTHON_PLUGIN=OFF`) and the recommended post-plan QA/optional-plugin/Windows-packaging follow-ups in Section 7 remain.
 
 ---
 
@@ -135,21 +135,10 @@ ctest --test-dir build-vs2022 -C Release --output-on-failure
 
 ## 6. Outstanding Work from the Plan (Phase 6 — Highest Priority)
 
-### 6.1 Shiboken6 (`PySMILI`) Bindings (`python/`)
-- **Files**:
-  - [`python/CMakeLists.txt`](../../python/CMakeLists.txt)
-  - [`python/PySMILI/CMakeLists.txt`](../../python/PySMILI/CMakeLists.txt)
-  - [`python/PySMILI/typesystem_pyside6_smili.xml`](../../python/PySMILI/typesystem_pyside6_smili.xml)
-  - [`python/PySMILI/smili_global.h`](../../python/PySMILI/smili_global.h)
-  - [`python/PySMILI/__init__.py.cmake`](../../python/PySMILI/__init__.py.cmake)
-- **Tasks**:
-  1. Remove the hardcoded Windows path `set(Python3_ROOT_DIR "D:/WPy64-31090/python-3.10.9.amd64" ...)` in `python/CMakeLists.txt` and replace with portable discovery (`find_package(Python3 REQUIRED COMPONENTS Interpreter Development NumPy)`, `Shiboken6Tools`, and `PySide6`) for both Windows and Linux.
-  2. Audit `PySMILI_include_paths` and wrapper sources in `python/PySMILI/CMakeLists.txt` against VTK 9.6/9.7 (`VTK::*`), ITK 5.4, and Qt 6.10 headers/targets (and note `PYTHON_BINDINGS` is currently disabled in Debug/static builds in `CMakeLists.txt:194-198`).
-  3. Wire existing Python test scripts into CTest when `PYTHON_BINDINGS=ON`, verifying NumPy array ordering, image orientation fidelity, and memory ownership against the Phase 4 C++ array-bridge fixes:
-     - `python/test_import.py`
-     - `python/test_numpy_image.py`, `python/test_numpy_image_export.py`, `python/test_image_smilx.py`
-     - `python/test_numpy_polydata.py`, `python/test_numpy_polydata_smilx.py`, `python/test_polydata.py`, `python/test_vtk_polydata.py`, `python/test_points.py`
-  4. Document findings and verification in `docs/review/phase6-python-shiboken-bindings.md` and commit on `topic-review` (or a new Phase 6 branch).
+### 6.1 Shiboken6 (`PySMILI`) Bindings (`python/`) — **Completed**
+- See [`phase6-python-shiboken-bindings.md`](phase6-python-shiboken-bindings.md) for full details, dependencies, API quick-reference, and `11/11` CTest verification.
+- Direct Shiboken6 wrapping of VTK data classes (`vtkImageData`, `vtkPolyData`, `vtkPoints`, `vtkPointSet`) was dropped in favor of typed `QByteArray`-backed NumPy bridges (`python/PySMILI/numpy_bridge.py`) and an optional pointer-address bridge for native `vtkmodules`.
+- Automated synthetic test suite lives under [`python/tests/`](../../python/tests/) (`py_smili_smoke`, `py_smili_unit`, `py_smili_gui_opengl`), with modernized interactive demos under `python/examples/`.
 
 ### 6.2 Embedded `PythonQt` Scripting Console Plugin (`plugin/python/`)
 - **Files**:
@@ -197,6 +186,7 @@ ctest --test-dir build-vs2022 -C Release --output-on-failure
 - [`phase3-qt6-gui-stability.md`](phase3-qt6-gui-stability.md) — Qt 6 signals/slots, `QMdiArea` lifecycle, `sMILX` stability.
 - [`phase4-medical-imaging-workflows.md`](phase4-medical-imaging-workflows.md) — Orientation, NIfTI-to-mesh registration, 4D/DTI volumes, mesh collections, array bridges.
 - [`phase5-remediation-roadmap.md`](phase5-remediation-roadmap.md) — Consolidated executive sign-off, verification matrix, and Phase 6 roadmap.
+- [`phase6-python-shiboken-bindings.md`](phase6-python-shiboken-bindings.md) — Shiboken6 (`PySMILI`) Python bindings, NumPy/VTK bridges, and pytest/CTest verification.
 
 ### Automated Test Suites (`tests/`)
 - [`tests/CMakeLists.txt`](../../tests/CMakeLists.txt)

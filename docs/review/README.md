@@ -25,4 +25,4 @@ This directory contains the phase-by-phase technical audit, root-cause analysis,
 - **[Phase 3: Qt 6 GUI Architecture & `sMILX` Stability Review, Fixes & Verification](phase3-qt6-gui-stability.md)** *(Completed — `a8f1753`)*
 - **[Phase 4: Biomedical Imaging & Scientific Visualization Assessment, Fixes & Verification](phase4-medical-imaging-workflows.md)** *(Completed — `74b9f85`, `d3c7f39`)*
 - **[Phase 5: Final End-to-End Verification, Consolidated Report & Future Roadmap](phase5-remediation-roadmap.md)** *(Completed — `43f1cab`)*
-- **Phase 6 (Next / Deferred): QtPython (`PythonQt`) & Shiboken6 (`PySMILI`) Cross-Platform Bindings** (See [Phase 5 Section 4](phase5-remediation-roadmap.md#4-roadmap-for-phase-6-cross-platform-python-bindings-pythonqt--shiboken6))
+- **[Phase 6: Shiboken6 (`PySMILI`) Python Bindings & NumPy/VTK Bridges](phase6-python-shiboken-bindings.md)** *(Completed on Linux — `171cf71`, `3ce5802`, `1a31eb1`, `35bfc8e`; `plugin/python` / `PythonQt` remains deferred)*
