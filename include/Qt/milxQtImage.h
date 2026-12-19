@@ -18,7 +18,9 @@
 #ifndef MILXQTIMAGE_H
 #define MILXQTIMAGE_H
 
+#include <QByteArray>
 #include <QStatusBar>
+#include <cstdint>
 
 //VTK Headers
 #include <vtkSmartPointer.h>
@@ -82,7 +84,8 @@ public:
 
     void Execute(const itk::Object * object, const itk::EventObject & event)
     {
-        qApp->processEvents(); //Update Qt event loop to keep application responsive
+        if (qApp)
+            qApp->processEvents(); //Update Qt event loop to keep application responsive
     }
 };
 
@@ -417,6 +420,58 @@ public:
         \brief Returns the image data as a double std vector, forces data to double. Support in bindings.
     */
     std::vector<float> getData();
+    /*!
+        \fn milxQtImage::setImageBuffer(...)
+        \brief Fast typed raw-byte buffer import into native ITK image storage for Python/NumPy bindings.
+    */
+    bool setImageBuffer(const QByteArray& rawBytes,
+                        int sizeX,
+                        int sizeY,
+                        int sizeZ,
+                        int numComponents = 1,
+                        const QString& scalarType = "float32",
+                        const std::vector<double>& spacing = std::vector<double>(),
+                        const std::vector<double>& origin = std::vector<double>(),
+                        const std::vector<double>& direction = std::vector<double>(),
+                        bool flipY = true,
+                        int actualDims = 3);
+    /*!
+        \fn milxQtImage::getImageBuffer(bool displaySpace = false)
+        \brief Fast raw-byte copy of active native ITK image (or display-space VTK image if displaySpace is true).
+    */
+    QByteArray getImageBuffer(bool displaySpace = false) const;
+    /*!
+        \brief Returns canonical scalar type name of the active image buffer ("uint8", "int32", "float32", etc.).
+    */
+    QString scalarType() const;
+    /*!
+        \brief Returns number of components per pixel/voxel in the active image buffer.
+    */
+    int numberOfComponents() const;
+    /*!
+        \brief Returns [sizeX, sizeY, sizeZ] of the native ITK image (or VTK image when usingVTKImage is true).
+    */
+    std::vector<int> nativeShape() const;
+    /*!
+        \brief Returns [spacingX, spacingY, spacingZ] of the native image.
+    */
+    std::vector<double> spacing() const;
+    /*!
+        \brief Returns [originX, originY, originZ] of the native image.
+    */
+    std::vector<double> origin() const;
+    /*!
+        \brief Returns 9 row-major direction cosines of the native image 3x3 direction matrix.
+    */
+    std::vector<double> direction() const;
+    /*!
+        \brief Deep-copy a vtkImageData from its raw pointer address (for native Python vtk/vtkmodules interop).
+    */
+    bool setVTKImageFromAddress(quintptr addr);
+    /*!
+        \brief Return the raw pointer address of the internal vtkImageData (0 if null).
+    */
+    quintptr vtkImageAddress() const;
     /*!
         \fn milxQtImage::GetCharImage()
         \brief Returns the internal unsigned char image data.

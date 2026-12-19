@@ -226,7 +226,8 @@ public slots:
     void linkProgressEventOf(vtkObject * obj);
     inline void updateQtEvents()
     {
-        qApp->processEvents();
+        if (qApp)
+            qApp->processEvents();
     }
 
 protected:

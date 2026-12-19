@@ -35,6 +35,13 @@
 #include <vtkTexture.h>
 //Graphing
 #include <vtkDoubleArray.h>
+#include <vtkIntArray.h>
+#include <vtkTypeInt64Array.h>
+#include <vtkUnsignedCharArray.h>
+#include <vtkCellArrayIterator.h>
+#include <vtkIdList.h>
+#include <cstring>
+#include <cstdint>
 #include <vtkDataSetMapper.h>
 #include <vtkSelectVisiblePoints.h>
 //Contouring
@@ -297,24 +304,348 @@ std::vector<double> milxQtModel::getData()
     std::vector<double> dataView(static_cast<size_t>(numPts) * 3);
     for (vtkIdType ptIdx = 0; ptIdx < numPts; ++ptIdx) GetPoints()->GetPoint(ptIdx, &dataView[static_cast<size_t>(ptIdx) * 3]);
     return dataView;
-    vtkDataArray* dataArray = GetPoints()->GetData();
+}
 
-    //Cast the vtkDataArray to the concrete type vtkDoubleArray
-    vtkDoubleArray* doubleArray = vtkDoubleArray::SafeDownCast(dataArray);
+bool milxQtModel::setPointsBuffer(const QByteArray& rawBytes, qint64 numPoints, const QString& scalarType)
+{
+    if (numPoints < 0)
+    {
+        printError("setPointsBuffer: numPoints must be non-negative.");
+        return false;
+    }
 
-    //Get the raw void pointer
-    void* voidPtr = doubleArray->GetVoidPointer(0);
+    const QString normType = scalarType.trimmed().toLower();
+    size_t elemSize = 0;
+    if (normType == "float64")
+        elemSize = sizeof(double);
+    else if (normType == "float32")
+        elemSize = sizeof(float);
+    else
+    {
+        printError("setPointsBuffer: unsupported scalarType '" + scalarType + "'. Supported: float64, float32.");
+        return false;
+    }
 
-    //Cast the void pointer to the expected data type (double*)
-    double* dataPtr = static_cast<double*>(voidPtr);
+    const uint64_t expectedBytes = static_cast<uint64_t>(numPoints) * 3ULL * static_cast<uint64_t>(elemSize);
+    if (static_cast<uint64_t>(rawBytes.size()) != expectedBytes)
+    {
+        printError("setPointsBuffer: byte buffer size mismatch.");
+        return false;
+    }
 
-    //Get the total number of elements
-    vtkIdType numElements = doubleArray->GetNumberOfTuples() * doubleArray->GetNumberOfComponents();
+    vtkSmartPointer<vtkPoints> points = vtkSmartPointer<vtkPoints>::New();
+    if (normType == "float64")
+    {
+        vtkSmartPointer<vtkDoubleArray> arr = vtkSmartPointer<vtkDoubleArray>::New();
+        arr->SetNumberOfComponents(3);
+        arr->SetNumberOfTuples(static_cast<vtkIdType>(numPoints));
+        if (expectedBytes > 0)
+            std::memcpy(arr->GetVoidPointer(0), rawBytes.constData(), static_cast<size_t>(expectedBytes));
+        points->SetData(arr);
+    }
+    else
+    {
+        vtkSmartPointer<vtkFloatArray> arr = vtkSmartPointer<vtkFloatArray>::New();
+        arr->SetNumberOfComponents(3);
+        arr->SetNumberOfTuples(static_cast<vtkIdType>(numPoints));
+        if (expectedBytes > 0)
+            std::memcpy(arr->GetVoidPointer(0), rawBytes.constData(), static_cast<size_t>(expectedBytes));
+        points->SetData(arr);
+    }
 
-    //Construct a std::vector from the raw pointer as a shallow copy
-    //Remove unused legacy cast
+    vtkSmartPointer<vtkPolyData> polyData = vtkSmartPointer<vtkPolyData>::New();
+    polyData->SetPoints(points);
+    SetInput(polyData);
+    return true;
+}
 
-    return dataView;
+bool milxQtModel::setPolysBuffer(const QByteArray& rawIndices, qint64 numCells, int vertsPerCell, const QString& indexType)
+{
+    if (numCells < 0 || vertsPerCell < 3)
+    {
+        printError("setPolysBuffer: numCells must be >= 0 and vertsPerCell >= 3.");
+        return false;
+    }
+
+    const QString normType = indexType.trimmed().toLower();
+    size_t elemSize = 0;
+    if (normType == "int64")
+        elemSize = sizeof(int64_t);
+    else if (normType == "int32")
+        elemSize = sizeof(int32_t);
+    else
+    {
+        printError("setPolysBuffer: unsupported indexType '" + indexType + "'. Supported: int64, int32.");
+        return false;
+    }
+
+    const uint64_t expectedBytes = static_cast<uint64_t>(numCells) * static_cast<uint64_t>(vertsPerCell) * static_cast<uint64_t>(elemSize);
+    if (static_cast<uint64_t>(rawIndices.size()) != expectedBytes)
+    {
+        printError("setPolysBuffer: byte buffer size mismatch.");
+        return false;
+    }
+
+    vtkSmartPointer<vtkCellArray> polys = vtkSmartPointer<vtkCellArray>::New();
+    std::vector<vtkIdType> cellIds(static_cast<size_t>(vertsPerCell));
+    const char* src = rawIndices.constData();
+    const vtkIdType numPts = GetNumberOfPoints();
+
+    for (qint64 c = 0; c < numCells; ++c)
+    {
+        for (int v = 0; v < vertsPerCell; ++v)
+        {
+            const qint64 flatIdx = c * vertsPerCell + v;
+            vtkIdType id = 0;
+            if (normType == "int64")
+                id = static_cast<vtkIdType>(reinterpret_cast<const int64_t*>(src)[flatIdx]);
+            else
+                id = static_cast<vtkIdType>(reinterpret_cast<const int32_t*>(src)[flatIdx]);
+            if (id < 0 || (numPts > 0 && id >= numPts))
+            {
+                printError("setPolysBuffer: vertex index out of range.");
+                return false;
+            }
+            cellIds[static_cast<size_t>(v)] = id;
+        }
+        polys->InsertNextCell(vertsPerCell, cellIds.data());
+    }
+
+    SetPolys(polys);
+    return true;
+}
+
+bool milxQtModel::setPointScalarsBuffer(const QByteArray& rawBytes, qint64 numTuples, int numComponents, const QString& scalarType, const QString& name)
+{
+    if (numTuples < 0 || numComponents <= 0)
+    {
+        printError("setPointScalarsBuffer: numTuples must be >= 0 and numComponents > 0.");
+        return false;
+    }
+
+    const QString normType = scalarType.trimmed().toLower();
+    vtkSmartPointer<vtkDataArray> arr;
+    size_t elemSize = 0;
+    if (normType == "float64")
+    {
+        arr = vtkSmartPointer<vtkDoubleArray>::New();
+        elemSize = sizeof(double);
+    }
+    else if (normType == "float32")
+    {
+        arr = vtkSmartPointer<vtkFloatArray>::New();
+        elemSize = sizeof(float);
+    }
+    else if (normType == "int32")
+    {
+        arr = vtkSmartPointer<vtkIntArray>::New();
+        elemSize = sizeof(int32_t);
+    }
+    else if (normType == "uint8")
+    {
+        arr = vtkSmartPointer<vtkUnsignedCharArray>::New();
+        elemSize = sizeof(unsigned char);
+    }
+    else
+    {
+        printError("setPointScalarsBuffer: unsupported scalarType '" + scalarType + "'. Supported: float64, float32, int32, uint8.");
+        return false;
+    }
+
+    const uint64_t expectedBytes = static_cast<uint64_t>(numTuples) * static_cast<uint64_t>(numComponents) * static_cast<uint64_t>(elemSize);
+    if (static_cast<uint64_t>(rawBytes.size()) != expectedBytes)
+    {
+        printError("setPointScalarsBuffer: byte buffer size mismatch.");
+        return false;
+    }
+
+    arr->SetNumberOfComponents(numComponents);
+    arr->SetNumberOfTuples(static_cast<vtkIdType>(numTuples));
+    if (!name.isEmpty())
+        arr->SetName(name.toUtf8().constData());
+    if (expectedBytes > 0)
+        std::memcpy(arr->GetVoidPointer(0), rawBytes.constData(), static_cast<size_t>(expectedBytes));
+
+    SetScalars(arr);
+    return true;
+}
+
+QByteArray milxQtModel::getPointsBuffer(const QString& targetType) const
+{
+    vtkPolyData* pd = const_cast<milxQtModel*>(this)->GetOutput().GetPointer();
+    if (!pd || !pd->GetPoints())
+        return QByteArray();
+
+    vtkPoints* pts = pd->GetPoints();
+    const vtkIdType numPts = pts->GetNumberOfPoints();
+    if (numPts <= 0)
+        return QByteArray();
+
+    const QString normType = targetType.trimmed().toLower();
+    if (normType == "float32")
+    {
+        QByteArray out(static_cast<qsizetype>(numPts * 3 * sizeof(float)), '\0');
+        float* dst = reinterpret_cast<float*>(out.data());
+        double p[3];
+        for (vtkIdType i = 0; i < numPts; ++i)
+        {
+            pts->GetPoint(i, p);
+            dst[i * 3 + 0] = static_cast<float>(p[0]);
+            dst[i * 3 + 1] = static_cast<float>(p[1]);
+            dst[i * 3 + 2] = static_cast<float>(p[2]);
+        }
+        return out;
+    }
+    if (normType != "float64")
+    {
+        const_cast<milxQtModel*>(this)->printError("getPointsBuffer: unsupported targetType '" + targetType + "'. Supported: float64, float32.");
+        return QByteArray();
+    }
+
+    QByteArray out(static_cast<qsizetype>(numPts * 3 * sizeof(double)), '\0');
+    double* dst = reinterpret_cast<double*>(out.data());
+    for (vtkIdType i = 0; i < numPts; ++i)
+        pts->GetPoint(i, dst + i * 3);
+    return out;
+}
+
+qint64 milxQtModel::numberOfPolys() const
+{
+    vtkPolyData* pd = const_cast<milxQtModel*>(this)->GetOutput().GetPointer();
+    if (!pd || !pd->GetPolys())
+        return 0;
+    return static_cast<qint64>(pd->GetPolys()->GetNumberOfCells());
+}
+
+int milxQtModel::polysVertsPerCell() const
+{
+    vtkPolyData* pd = const_cast<milxQtModel*>(this)->GetOutput().GetPointer();
+    if (!pd || !pd->GetPolys() || pd->GetPolys()->GetNumberOfCells() == 0)
+        return 0;
+
+    vtkCellArray* polys = pd->GetPolys();
+    auto iter = vtk::TakeSmartPointer(polys->NewIterator());
+    vtkIdType npts = 0;
+    const vtkIdType* cellPts = nullptr;
+    int expected = 0;
+    for (iter->GoToFirstCell(); !iter->IsDoneWithTraversal(); iter->GoToNextCell())
+    {
+        iter->GetCurrentCell(npts, cellPts);
+        if (expected == 0)
+            expected = static_cast<int>(npts);
+        else if (static_cast<int>(npts) != expected)
+            return -1;
+    }
+    return expected;
+}
+
+QByteArray milxQtModel::getPolysBuffer() const
+{
+    vtkPolyData* pd = const_cast<milxQtModel*>(this)->GetOutput().GetPointer();
+    if (!pd || !pd->GetPolys() || pd->GetPolys()->GetNumberOfCells() == 0)
+        return QByteArray();
+
+    vtkCellArray* polys = pd->GetPolys();
+    const vtkIdType numCells = polys->GetNumberOfCells();
+    auto iter = vtk::TakeSmartPointer(polys->NewIterator());
+    vtkIdType npts = 0;
+    const vtkIdType* cellPts = nullptr;
+    int expected = 0;
+    QByteArray out;
+    int64_t* dst = nullptr;
+    vtkIdType c = 0;
+
+    for (iter->GoToFirstCell(); !iter->IsDoneWithTraversal(); iter->GoToNextCell())
+    {
+        iter->GetCurrentCell(npts, cellPts);
+        if (expected == 0)
+        {
+            expected = static_cast<int>(npts);
+            if (expected <= 0)
+                return QByteArray();
+            out.resize(static_cast<qsizetype>(numCells * expected * sizeof(int64_t)));
+            dst = reinterpret_cast<int64_t*>(out.data());
+        }
+        else if (static_cast<int>(npts) != expected)
+        {
+            return QByteArray();
+        }
+        for (int v = 0; v < expected; ++v)
+            dst[c * expected + v] = static_cast<int64_t>(cellPts[v]);
+        ++c;
+    }
+    return out;
+}
+
+static vtkDataArray* findPointScalarsArray(const milxQtModel* self, const QString& name)
+{
+    vtkPolyData* pd = const_cast<milxQtModel*>(self)->GetOutput().GetPointer();
+    if (!pd || !pd->GetPointData())
+        return nullptr;
+    if (name.isEmpty())
+        return pd->GetPointData()->GetScalars();
+    return pd->GetPointData()->GetArray(name.toUtf8().constData());
+}
+
+QByteArray milxQtModel::getPointScalarsBuffer(const QString& name) const
+{
+    vtkDataArray* arr = findPointScalarsArray(this, name);
+    if (!arr)
+        return QByteArray();
+    const int64_t totalBytes = static_cast<int64_t>(arr->GetNumberOfTuples())
+        * static_cast<int64_t>(arr->GetNumberOfComponents())
+        * static_cast<int64_t>(arr->GetDataTypeSize());
+    if (totalBytes <= 0)
+        return QByteArray();
+    void* ptr = arr->GetVoidPointer(0);
+    if (!ptr)
+        return QByteArray();
+    return QByteArray(static_cast<const char*>(ptr), static_cast<qsizetype>(totalBytes));
+}
+
+QString milxQtModel::pointScalarsType(const QString& name) const
+{
+    vtkDataArray* arr = findPointScalarsArray(this, name);
+    if (!arr)
+        return QString();
+    switch (arr->GetDataType())
+    {
+        case VTK_UNSIGNED_CHAR:  return QStringLiteral("uint8");
+        case VTK_CHAR:
+        case VTK_SIGNED_CHAR:    return QStringLiteral("int8");
+        case VTK_SHORT:          return QStringLiteral("int16");
+        case VTK_UNSIGNED_SHORT: return QStringLiteral("uint16");
+        case VTK_INT:            return QStringLiteral("int32");
+        case VTK_UNSIGNED_INT:   return QStringLiteral("uint32");
+        case VTK_FLOAT:          return QStringLiteral("float32");
+        case VTK_DOUBLE:         return QStringLiteral("float64");
+        default:                 return QString::fromLatin1(arr->GetDataTypeAsString());
+    }
+}
+
+int milxQtModel::pointScalarsComponents(const QString& name) const
+{
+    vtkDataArray* arr = findPointScalarsArray(this, name);
+    return arr ? arr->GetNumberOfComponents() : 0;
+}
+
+bool milxQtModel::setVTKPolyDataFromAddress(quintptr addr)
+{
+    if (addr == 0)
+        return false;
+    vtkObjectBase* base = reinterpret_cast<vtkObjectBase*>(addr);
+    vtkPolyData* src = vtkPolyData::SafeDownCast(base);
+    if (!src)
+        return false;
+    vtkSmartPointer<vtkPolyData> copy = vtkSmartPointer<vtkPolyData>::New();
+    copy->DeepCopy(src);
+    SetInput(copy);
+    return true;
+}
+
+quintptr milxQtModel::vtkPolyDataAddress() const
+{
+    return reinterpret_cast<quintptr>(const_cast<milxQtModel*>(this)->GetOutput().GetPointer());
 }
 
 //Operators
@@ -534,18 +865,25 @@ void milxQtModel::generatePoints(float red, float green, float blue)
 
 void milxQtModel::generatePointModel(double newScale, float red, float green, float blue)
 {
-    if(loaded)
+    if(loaded && model.Result())
     {
         emit working(-1);
         bool ok1 = false;
         double bounds[6];
         model.Result()->GetBounds(bounds);
         double scaling = ( (bounds[1]-bounds[0]) + (bounds[3]-bounds[2]) + (bounds[5]-bounds[4]) )/150;
-        double newScaling = QInputDialog::getDouble(this, tr("Please enter scaling for the vector field"),
-          tr("Scaling:"), scaling, -DBL_MAX, DBL_MAX, 7, &ok1);
+        if (newScale <= 0.0)
+        {
+            double newScaling = QInputDialog::getDouble(this, tr("Please enter scaling for the point model"),
+              tr("Scaling:"), scaling, -DBL_MAX, DBL_MAX, 7, &ok1);
 
-        if (ok1)
-          newScale = newScaling;
+            if (!ok1)
+            {
+                emit done(-1);
+                return;
+            }
+            newScale = newScaling;
+        }
         printInfo("Point models will be scaled by " + QString::number(newScale) + " for display.");
 
         if(newScale == 0.0) //default scaling, so do automatically

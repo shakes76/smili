@@ -43,6 +43,7 @@
 ///ITK Imaging
 #include <itkImage.h>
 #include <itkImageFileReader.h>
+#include <itkRescaleIntensityImageFilter.h>
 #include <itkImageFileWriter.h>
 #include <itkPNGImageIOFactory.h>
 #include <itkJPEGImageIOFactory.h>
@@ -79,6 +80,11 @@ milxQtFile::~milxQtFile()
 
 bool milxQtFile::openImage(const QString filename, vtkImageData* data)
 {
+    if (!data)
+    {
+        std::cerr << "milxQtFile::openImage: destination vtkImageData* is null." << std::endl;
+        return false;
+    }
     QFileInfo fileInfo(filename);
     QString extension = fileInfo.suffix().toLower();
     bool integerFormat = false, vtkFormat = false, medical = true;
@@ -249,6 +255,11 @@ bool milxQtFile::isFieldFormat(const QString filename, bool &errorEncountered)
 
 bool milxQtFile::openImage(const QString filename, milxQtImage* data)
 {
+    if (!data)
+    {
+        std::cerr << "milxQtFile::openImage: destination milxQtImage* is null." << std::endl;
+        return false;
+    }
     QFileInfo fileInfo(filename);
     QString extension = fileInfo.suffix().toLower();
     bool integerFormat = false, vtkFormat = false, deformField = false, rgbImage = false, pnmImage = false;
@@ -418,6 +429,11 @@ bool milxQtFile::openImage(const QString filename, milxQtImage* data)
 
 bool milxQtFile::openImageSeries(milxQtImage* data, QString directoryPath)
 {
+  if (!data)
+  {
+      std::cerr << "milxQtFile::openImageSeries: destination milxQtImage* is null." << std::endl;
+      return false;
+  }
   bool success = true;
   QPointer<QFileDialog> fileOpener = new QFileDialog;
   QSettings settings("Shekhar Chandra", "milxQt");
@@ -491,6 +507,11 @@ bool milxQtFile::openImageSeries(milxQtImage* data, QString directoryPath)
 
 bool milxQtFile::saveImage(const QString filename, vtkImageData* data)
 {
+    if (!data)
+    {
+        std::cerr << "milxQtFile::saveImage: source vtkImageData* is null." << std::endl;
+        return false;
+    }
     QFileInfo fileInfo(filename);
     QString extension = fileInfo.suffix().toLower();
     bool integerFormat = false, medical = true, vtkFormat = false, success = false;
@@ -595,6 +616,11 @@ bool milxQtFile::saveImage(const QString filename, vtkImageData* data)
 
 bool milxQtFile::saveImage(const QString filename, milxQtImage* data)
 {
+    if (!data)
+    {
+        std::cerr << "milxQtFile::saveImage: source milxQtImage* is null." << std::endl;
+        return false;
+    }
     QFileInfo fileInfo(filename);
     QString extension = fileInfo.suffix().toLower();
     bool integerFormat = false, medical = true, rgbFormat = false, vtkFormat = false, success = false;
@@ -622,11 +648,14 @@ bool milxQtFile::saveImage(const QString filename, milxQtImage* data)
     else
         itk::ObjectFactoryBase::RegisterFactory( itk::RawImageIOFactory<float,3>::New() );
 
+    floatImageType::Pointer convertedVTKToITK;
     if(extension == "vti")
         vtkFormat = true;
     else if(data->isVTKImage())
     {
         vtkFormat = false;
+        if (!data->GetOutput())
+            return false;
         vtkSmartPointer<vtkImageCast> castVTKImage = vtkSmartPointer<vtkImageCast>::New();
             castVTKImage->SetOutputScalarTypeToFloat();
         #if VTK_MAJOR_VERSION <=5
@@ -648,14 +677,14 @@ bool milxQtFile::saveImage(const QString filename, milxQtImage* data)
             imageReorient->Update();
 
         std::cout << "Converted VTK Image to ITK Image since saving requested medical image format" << std::endl;
-        floatImageType::Pointer ITKImage = milx::Image<floatImageType>::ConvertVTKImageToITKImage(imageReorient->GetOutput());
-        data->SetInput(ITKImage);
-        data->generateImage();
+        convertedVTKToITK = milx::Image<floatImageType>::ConvertVTKImageToITKImage(imageReorient->GetOutput());
     }
 
     vtkSmartPointer<vtkErrorWarning> errorObserver = vtkSmartPointer<vtkErrorWarning>::New();
     if(vtkFormat)
     {
+        if (!data->GetOutput())
+            return false;
         vtkSmartPointer<vtkXMLImageDataWriter> writer = vtkSmartPointer<vtkXMLImageDataWriter>::New();
         #if VTK_MAJOR_VERSION <=5
             writer->SetInput(data->GetOutput());
@@ -685,25 +714,68 @@ bool milxQtFile::saveImage(const QString filename, milxQtImage* data)
             itk::ObjectFactoryBase::RegisterFactory( itk::PNGImageIOFactory::New() );
             itk::ObjectFactoryBase::RegisterFactory( itk::JPEGImageIOFactory::New() );
             itk::ObjectFactoryBase::RegisterFactory( itk::BMPImageIOFactory::New() );
-        }
 
-        success = milx::File::WriteImageUsingITK<charImageType>(filename.toStdString(), data->GetCharImage());
+            if (data->isRGBImage() && data->GetRGBImage())
+            {
+                success = milx::File::WriteImageUsingITK<rgbImageType>(filename.toStdString(), data->GetRGBImage());
+            }
+            else if (data->is8BitImage() && data->GetCharImage())
+            {
+                success = milx::File::WriteImageUsingITK<charImageType>(filename.toStdString(), data->GetCharImage());
+            }
+            else if (data->is32BitImage() && data->GetIntImage())
+            {
+                using RescaleType = itk::RescaleIntensityImageFilter<intImageType, charImageType>;
+                auto rescale = RescaleType::New();
+                rescale->SetInput(data->GetIntImage());
+                rescale->SetOutputMinimum(0);
+                rescale->SetOutputMaximum(255);
+                rescale->Update();
+                success = milx::File::WriteImageUsingITK<charImageType>(filename.toStdString(), rescale->GetOutput());
+            }
+            else if (convertedVTKToITK || data->GetFloatImage())
+            {
+                using RescaleType = itk::RescaleIntensityImageFilter<floatImageType, charImageType>;
+                auto rescale = RescaleType::New();
+                rescale->SetInput(convertedVTKToITK ? convertedVTKToITK : data->GetFloatImage());
+                rescale->SetOutputMinimum(0);
+                rescale->SetOutputMaximum(255);
+                rescale->Update();
+                success = milx::File::WriteImageUsingITK<charImageType>(filename.toStdString(), rescale->GetOutput());
+            }
+            else
+            {
+                success = false;
+            }
+        }
+        else if (convertedVTKToITK)
+        {
+            success = milx::File::WriteImageUsingITK<floatImageType>(filename.toStdString(), convertedVTKToITK);
+        }
+        else
+        {
+            success = data->GetCharImage() ? milx::File::WriteImageUsingITK<charImageType>(filename.toStdString(), data->GetCharImage()) : false;
+        }
+    }
+    else if (convertedVTKToITK)
+    {
+        success = milx::File::WriteImageUsingITK<floatImageType>(filename.toStdString(), convertedVTKToITK);
     }
     else if(rgbFormat)
     {
-        success = milx::File::WriteImageUsingITK<rgbImageType>(filename.toStdString(), data->GetRGBImage());
+        success = data->GetRGBImage() ? milx::File::WriteImageUsingITK<rgbImageType>(filename.toStdString(), data->GetRGBImage()) : false;
     }
     else if(data->isVectorImage())
     {
-        success = milx::File::WriteImageUsingITK<vectorImageType>(filename.toStdString(), data->GetVectorImage());
+        success = data->GetVectorImage() ? milx::File::WriteImageUsingITK<vectorImageType>(filename.toStdString(), data->GetVectorImage()) : false;
     }
     else if(data->is32BitImage())
     {
-        success = milx::File::WriteImageUsingITK<intImageType>(filename.toStdString(), data->GetIntImage());
+        success = data->GetIntImage() ? milx::File::WriteImageUsingITK<intImageType>(filename.toStdString(), data->GetIntImage()) : false;
     }
     else
     {
-        success = milx::File::WriteImageUsingITK<floatImageType>(filename.toStdString(), data->GetFloatImage());
+        success = data->GetFloatImage() ? milx::File::WriteImageUsingITK<floatImageType>(filename.toStdString(), data->GetFloatImage()) : false;
     }
 
     return success;
@@ -711,6 +783,11 @@ bool milxQtFile::saveImage(const QString filename, milxQtImage* data)
 
 bool milxQtFile::openModel(const QString filename, vtkPolyData* data)
 {
+    if (!data)
+    {
+        std::cerr << "milxQtFile::openModel: destination vtkPolyData* is null." << std::endl;
+        return false;
+    }
     bool legacy = false, wavefront = false, stanford = false, stereoLith = false;
     if (!QFileInfo::exists(filename))
         return false;
@@ -817,6 +894,11 @@ bool milxQtFile::openModel(const QString filename, vtkPolyData* data)
 
 bool milxQtFile::openModel(const QString filename, milxQtModel* data)
 {
+    if (!data)
+    {
+        std::cerr << "milxQtFile::openModel: destination milxQtModel* is null." << std::endl;
+        return false;
+    }
     bool legacy = false, wavefront = false, stanford = false, stereoLith = false;
     if (!QFileInfo::exists(filename))
         return false;
@@ -924,6 +1006,11 @@ bool milxQtFile::openModel(const QString filename, milxQtModel* data)
 
 bool milxQtFile::openModelCollection(vtkPolyDataCollection* collection, QStringList &filenames)
 {
+    if (!collection)
+    {
+        std::cerr << "milxQtFile::openModelCollection: destination vtkPolyDataCollection* is null." << std::endl;
+        return false;
+    }
     bool success = true;
     QPointer<QFileDialog> fileOpener = new QFileDialog;
     QSettings settings("Shekhar Chandra", "milxQt");
@@ -960,7 +1047,8 @@ bool milxQtFile::openModelCollection(vtkPolyDataCollection* collection, QStringL
 
         collection->AddItem(data);
 
-        qApp->processEvents();
+        if (qApp)
+            qApp->processEvents();
     }
 
     return success;
@@ -968,6 +1056,11 @@ bool milxQtFile::openModelCollection(vtkPolyDataCollection* collection, QStringL
 
 bool milxQtFile::saveModel(const QString filename, vtkPolyData* data, const bool binary)
 {
+    if (!data)
+    {
+        std::cerr << "milxQtFile::saveModel: source vtkPolyData* is null." << std::endl;
+        return false;
+    }
     bool legacy = false, stanford = false, stereoLith = false;
     QFileInfo fileInfo(filename);
     QString extension = fileInfo.suffix().toLower();
@@ -1048,6 +1141,11 @@ bool milxQtFile::saveModel(const QString filename, vtkPolyData* data, const bool
 
 bool milxQtFile::saveModel(const QString filename, milxQtModel* data, const bool binary)
 {
+    if (!data)
+    {
+        std::cerr << "milxQtFile::saveModel: source milxQtModel* is null." << std::endl;
+        return false;
+    }
     bool legacy = false, stanford = false, wavefront = false, stereoLith = false;
     QFileInfo fileInfo(filename);
     QString extension = fileInfo.suffix().toLower();
@@ -1146,6 +1244,11 @@ bool milxQtFile::saveModel(const QString filename, milxQtModel* data, const bool
 
 bool milxQtFile::saveScalarsOfModel(const QString filename, milxQtModel* data)
 {
+    if (!data || !data->GetOutput() || !data->GetOutput()->GetPointData())
+        return false;
+    vtkSmartPointer<vtkDataArray> scalars = data->GetOutput()->GetPointData()->GetScalars();
+    if (!scalars)
+        return false;
     bool csvOutput = false;
     QFileInfo fileInfo(filename);
     QString extension = fileInfo.suffix().toLower();
@@ -1160,7 +1263,6 @@ bool milxQtFile::saveScalarsOfModel(const QString filename, milxQtModel* data)
             return false;
 
         QTextStream outFile(this);
-        vtkSmartPointer<vtkDataArray> scalars = data->GetOutput()->GetPointData()->GetScalars();
 
 //        for(int k = 0; k < scalars->GetNumberOfComponents(); k ++)
 //        {

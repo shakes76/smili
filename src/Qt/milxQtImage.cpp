@@ -53,6 +53,12 @@
 #include <vtkDijkstraImageGeodesicPath.h>
 #include <vtkTextProperty.h>
 #include <vtkLogLookupTable.h>
+#include <vtkDataArray.h>
+#include <vtkPointData.h>
+#include <vtkMatrix3x3.h>
+#include <cstring>
+#include <limits>
+#include <type_traits>
 
 #include "milxColourMap.h"
 #include "milxQtFile.h"
@@ -253,8 +259,13 @@ void milxQtImage::setData(const std::vector<float>& inputImage, const int width,
     // std::cout << "Vector size: " << numElements << std::endl;
     printInfo("Vector size "+QString::number(numElements)+" to convert to ("+QString::number(width)+"x"+QString::number(height)+"x"+QString::number(depth)+")");
 
-    // Verify the vector size matches the dimensions.
-    if (numElements != static_cast<size_t>(width * height * depth)) {
+    // Verify the vector size matches the dimensions (avoid 32-bit int overflow).
+    if (width <= 0 || height <= 0 || depth <= 0) {
+        printError("Image dimensions must be positive. Ignoring.");
+        return;
+    }
+    const uint64_t expectedElements = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * static_cast<uint64_t>(depth);
+    if (static_cast<uint64_t>(numElements) != expectedElements) {
         printError("Vector data size does not match image dimensions. Ignoring.");
         return;
     }
@@ -419,26 +430,32 @@ std::vector<charPixelType> milxQtImage::get8BitData()
 
 std::vector<floatPixelType> milxQtImage::getFloatData()
 {
-    //Check image type, and convert to double if necessary
+    //Check image type, and convert to float if necessary
     if(!isFloatingPointImage())
     {
         printError("Image Data is not floating point data. Ignoring operation.");
         return std::vector<floatPixelType>();
     }
 
-    //Get the image buffer's pointer and size
-    if (!GetFloatImage() && usingVTKImage) return getData();
+    //Fall back to VTK display buffer when backed by VTK image so stale ITK buffers are never returned
+    if (usingVTKImage)
+        return getData();
+    const size_t itkPixels = GetFloatImage() ? GetFloatImage()->GetLargestPossibleRegion().GetNumberOfPixels() : 0;
+    if (!GetFloatImage() || itkPixels == 0)
+        return std::vector<floatPixelType>();
+
     const floatPixelType* bufferPointer = GetFloatImage()->GetBufferPointer();
-    size_t bufferSize = is8BitImage() ? GetCharImage()->GetLargestPossibleRegion().GetNumberOfPixels() : GetFloatImage()->GetLargestPossibleRegion().GetNumberOfPixels();
+    if (!bufferPointer)
+        return std::vector<floatPixelType>();
 
-    // Create a std::vector from the buffer pointer and size
-    std::vector<floatPixelType> imageVector(bufferPointer, bufferPointer + bufferSize);
-
-    return imageVector;
+    return std::vector<floatPixelType>(bufferPointer, bufferPointer + itkPixels);
 }
 
 std::vector<float> milxQtImage::getData()
 {
+    if (!GetOutput() || !GetOutput()->GetPointData() || !GetOutput()->GetPointData()->GetScalars())
+        return std::vector<float>();
+
     //cast the data to float array.
     vtkSmartPointer<vtkImageCast> castFilter = vtkSmartPointer<vtkImageCast>::New();
         castFilter->SetInputData(GetOutput());
@@ -446,23 +463,454 @@ std::vector<float> milxQtImage::getData()
         castFilter->Update();
 
     //Get the scalar data array
-    vtkDataArray* scalars = castFilter->GetOutput()->GetPointData()->GetScalars();
-
-    //Cast the vtkDataArray to the concrete type vtkFloatArray
-    //This allows us to use the GetPointer method.
+    vtkImageData* castOut = castFilter->GetOutput();
+    if (!castOut || !castOut->GetPointData())
+        return std::vector<float>();
+    vtkDataArray* scalars = castOut->GetPointData()->GetScalars();
     vtkFloatArray* floatArray = vtkFloatArray::SafeDownCast(scalars);
+    if (!floatArray)
+        return std::vector<float>();
 
     //Get the number of elements
     vtkIdType numElements = floatArray->GetNumberOfTuples() * floatArray->GetNumberOfComponents();
+    if (numElements <= 0)
+        return std::vector<float>();
 
     //Get the raw pointer to the data from the vtkFloatArray.
     float* dataPtr = floatArray->GetPointer(0);
+    if (!dataPtr)
+        return std::vector<float>();
 
-    //Construct a std::vector from the raw pointer
-    //The vector shares the same memory as the VTK array
-    std::vector<float> dataView(dataPtr, dataPtr + numElements);
+    return std::vector<float>(dataPtr, dataPtr + numElements);
+}
 
-    return dataView;
+bool milxQtImage::setImageBuffer(const QByteArray& rawBytes,
+                                 int sizeX,
+                                 int sizeY,
+                                 int sizeZ,
+                                 int numComponents,
+                                 const QString& scalarType,
+                                 const std::vector<double>& spacingVec,
+                                 const std::vector<double>& originVec,
+                                 const std::vector<double>& directionVec,
+                                 bool flipY,
+                                 int actualDims)
+{
+    if (sizeX <= 0 || sizeY <= 0 || sizeZ <= 0 || numComponents <= 0)
+    {
+        printError("setImageBuffer: dimensions and component count must be positive.");
+        return false;
+    }
+    static const std::vector<double> defaultSpacing = {1.0, 1.0, 1.0};
+    static const std::vector<double> defaultOrigin = {0.0, 0.0, 0.0};
+    static const std::vector<double> defaultDirection = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
+    const std::vector<double>& spEff = spacingVec.empty() ? defaultSpacing : spacingVec;
+    const std::vector<double>& orgEff = originVec.empty() ? defaultOrigin : originVec;
+    const std::vector<double>& dirEff = directionVec.empty() ? defaultDirection : directionVec;
+    if (spEff.size() != 3 || orgEff.size() != 3 || dirEff.size() != 9)
+    {
+        printError("setImageBuffer: spacing must have 3 elements, origin 3 elements, and direction 9 elements.");
+        return false;
+    }
+
+    const QString normType = scalarType.trimmed().toLower();
+    size_t elemSize = 0;
+    if (normType == "uint8")
+        elemSize = sizeof(unsigned char);
+    else if (normType == "int32")
+        elemSize = sizeof(int32_t);
+    else if (normType == "float32")
+        elemSize = sizeof(float);
+    else
+    {
+        printError("setImageBuffer: unsupported scalar type '" + scalarType + "'. Supported: uint8, int32, float32.");
+        return false;
+    }
+
+    const uint64_t numPixels = static_cast<uint64_t>(sizeX) * static_cast<uint64_t>(sizeY) * static_cast<uint64_t>(sizeZ);
+    const uint64_t expectedBytes = numPixels * static_cast<uint64_t>(numComponents) * static_cast<uint64_t>(elemSize);
+    if (static_cast<uint64_t>(rawBytes.size()) != expectedBytes)
+    {
+        printError("setImageBuffer: byte buffer size mismatch.");
+        return false;
+    }
+
+    auto configureMeta = [&](auto& itkImg)
+    {
+        typename std::remove_reference<decltype(*itkImg)>::type::RegionType region;
+        typename std::remove_reference<decltype(*itkImg)>::type::IndexType start;
+        start.Fill(0);
+        typename std::remove_reference<decltype(*itkImg)>::type::SizeType sz;
+        sz[0] = static_cast<itk::SizeValueType>(sizeX);
+        sz[1] = static_cast<itk::SizeValueType>(sizeY);
+        sz[2] = static_cast<itk::SizeValueType>(sizeZ);
+        region.SetIndex(start);
+        region.SetSize(sz);
+        itkImg->SetRegions(region);
+
+        typename std::remove_reference<decltype(*itkImg)>::type::SpacingType sp;
+        typename std::remove_reference<decltype(*itkImg)>::type::PointType org;
+        typename std::remove_reference<decltype(*itkImg)>::type::DirectionType dir;
+        for (unsigned int i = 0; i < 3; ++i)
+        {
+            sp[i] = spEff[i];
+            org[i] = orgEff[i];
+            for (unsigned int j = 0; j < 3; ++j)
+                dir[i][j] = dirEff[i * 3 + j];
+        }
+        itkImg->SetSpacing(sp);
+        itkImg->SetOrigin(org);
+        itkImg->SetDirection(dir);
+    };
+
+    const char* src = rawBytes.constData();
+    const int clampedDims = (actualDims == 2) ? 2 : 3;
+
+    if (normType == "uint8" && numComponents == 1)
+    {
+        charImageType::Pointer img = charImageType::New();
+        configureMeta(img);
+        img->Allocate();
+        std::memcpy(img->GetBufferPointer(), src, static_cast<size_t>(expectedBytes));
+        imageChar = img;
+        flipped = flipY;
+        loaded = true;
+        eightbit = true;
+        integer = false;
+        rgb = false;
+        vectorised = false;
+        usingVTKImage = false;
+    }
+    else if (normType == "uint8" && numComponents == 3)
+    {
+        rgbImageType::Pointer img = rgbImageType::New();
+        configureMeta(img);
+        img->Allocate();
+        std::memcpy(img->GetBufferPointer(), src, static_cast<size_t>(expectedBytes));
+        imageRGB = img;
+        flipped = flipY;
+        loaded = true;
+        eightbit = false;
+        integer = false;
+        rgb = true;
+        vectorised = false;
+        usingVTKImage = false;
+    }
+    else if (normType == "int32" && numComponents == 1)
+    {
+        intImageType::Pointer img = intImageType::New();
+        configureMeta(img);
+        img->Allocate();
+        std::memcpy(img->GetBufferPointer(), src, static_cast<size_t>(expectedBytes));
+        imageInt = img;
+        flipped = flipY;
+        loaded = true;
+        eightbit = false;
+        integer = true;
+        rgb = false;
+        vectorised = false;
+        usingVTKImage = false;
+    }
+    else if (normType == "float32" && numComponents == 1)
+    {
+        floatImageType::Pointer img = floatImageType::New();
+        configureMeta(img);
+        img->Allocate();
+        std::memcpy(img->GetBufferPointer(), src, static_cast<size_t>(expectedBytes));
+        imageFloat = img;
+        flipped = flipY;
+        loaded = true;
+        eightbit = false;
+        integer = false;
+        rgb = false;
+        vectorised = false;
+        usingVTKImage = false;
+    }
+    else if (normType == "float32" && numComponents > 1)
+    {
+        vectorImageType::Pointer img = vectorImageType::New();
+        configureMeta(img);
+        img->SetVectorLength(static_cast<unsigned int>(numComponents));
+        img->Allocate();
+        std::memcpy(img->GetBufferPointer(), src, static_cast<size_t>(expectedBytes));
+
+        // Populate directly without calling magnitude()->generateImage() so ingestion stays headless-safe.
+        imageVector = img;
+        imageFloat = milx::Image<vectorImageType>::VectorMagnitude<floatImageType>(imageVector);
+        flipped = flipY;
+        loaded = true;
+        eightbit = false;
+        integer = false;
+        rgb = false;
+        vectorised = true;
+        usingVTKImage = false;
+    }
+    else
+    {
+        printError("setImageBuffer: unsupported (scalarType, numComponents) combination.");
+        return false;
+    }
+
+    actualNumberOfDimensions = static_cast<size_t>(clampedDims);
+    return true;
+}
+
+QByteArray milxQtImage::getImageBuffer(bool displaySpace) const
+{
+    if (!loaded)
+        return QByteArray();
+
+    auto safeCopy = [](const void* ptr, uint64_t nBytes) -> QByteArray
+    {
+        if (!ptr || nBytes == 0)
+            return QByteArray();
+        if (nBytes > static_cast<uint64_t>(std::numeric_limits<qsizetype>::max()))
+            return QByteArray();
+        return QByteArray(static_cast<const char*>(ptr), static_cast<qsizetype>(nBytes));
+    };
+
+    auto copyFromVTK = [&](vtkImageData* vtkImg) -> QByteArray
+    {
+        if (!vtkImg || !vtkImg->GetPointData() || !vtkImg->GetPointData()->GetScalars())
+            return QByteArray();
+        vtkDataArray* scalars = vtkImg->GetPointData()->GetScalars();
+        const vtkIdType numTuples = scalars->GetNumberOfTuples();
+        const int numComps = scalars->GetNumberOfComponents();
+        const int elemSize = scalars->GetDataTypeSize();
+        if (numTuples <= 0 || numComps <= 0 || elemSize <= 0)
+            return QByteArray();
+        const uint64_t totalBytes = static_cast<uint64_t>(numTuples) * static_cast<uint64_t>(numComps) * static_cast<uint64_t>(elemSize);
+        return safeCopy(scalars->GetVoidPointer(0), totalBytes);
+    };
+
+    if (displaySpace || usingVTKImage)
+        return copyFromVTK(imageData.GetPointer());
+
+    if (eightbit && imageChar)
+    {
+        const uint64_t nBytes = static_cast<uint64_t>(imageChar->GetLargestPossibleRegion().GetNumberOfPixels()) * sizeof(charPixelType);
+        return safeCopy(imageChar->GetBufferPointer(), nBytes);
+    }
+    if (integer && imageInt)
+    {
+        const uint64_t nBytes = static_cast<uint64_t>(imageInt->GetLargestPossibleRegion().GetNumberOfPixels()) * sizeof(intPixelType);
+        return safeCopy(imageInt->GetBufferPointer(), nBytes);
+    }
+    if (rgb && imageRGB)
+    {
+        const uint64_t nBytes = static_cast<uint64_t>(imageRGB->GetLargestPossibleRegion().GetNumberOfPixels()) * 3ULL * sizeof(unsigned char);
+        return safeCopy(imageRGB->GetBufferPointer(), nBytes);
+    }
+    if (vectorised && imageVector)
+    {
+        const uint64_t nComps = static_cast<uint64_t>(imageVector->GetNumberOfComponentsPerPixel());
+        const uint64_t nBytes = static_cast<uint64_t>(imageVector->GetLargestPossibleRegion().GetNumberOfPixels()) * nComps * sizeof(floatPixelType);
+        return safeCopy(imageVector->GetBufferPointer(), nBytes);
+    }
+    if (imageFloat)
+    {
+        const uint64_t nBytes = static_cast<uint64_t>(imageFloat->GetLargestPossibleRegion().GetNumberOfPixels()) * sizeof(floatPixelType);
+        return safeCopy(imageFloat->GetBufferPointer(), nBytes);
+    }
+    return QByteArray();
+}
+
+QString milxQtImage::scalarType() const
+{
+    if (!loaded)
+        return QString();
+
+    if (usingVTKImage)
+    {
+        if (!imageData)
+            return QString();
+        switch (imageData->GetScalarType())
+        {
+            case VTK_UNSIGNED_CHAR:  return QStringLiteral("uint8");
+            case VTK_CHAR:
+            case VTK_SIGNED_CHAR:    return QStringLiteral("int8");
+            case VTK_SHORT:          return QStringLiteral("int16");
+            case VTK_UNSIGNED_SHORT: return QStringLiteral("uint16");
+            case VTK_INT:            return QStringLiteral("int32");
+            case VTK_UNSIGNED_INT:   return QStringLiteral("uint32");
+            case VTK_FLOAT:          return QStringLiteral("float32");
+            case VTK_DOUBLE:         return QStringLiteral("float64");
+            default:                 return QString::fromLatin1(imageData->GetScalarTypeAsString());
+        }
+    }
+    if (eightbit || rgb)
+        return QStringLiteral("uint8");
+    if (integer)
+        return QStringLiteral("int32");
+    return QStringLiteral("float32");
+}
+
+int milxQtImage::numberOfComponents() const
+{
+    if (!loaded)
+        return 0;
+
+    if (usingVTKImage)
+        return imageData ? imageData->GetNumberOfScalarComponents() : 0;
+    if (rgb)
+        return 3;
+    if (vectorised && imageVector)
+        return static_cast<int>(imageVector->GetNumberOfComponentsPerPixel());
+    return 1;
+}
+
+std::vector<int> milxQtImage::nativeShape() const
+{
+    if (!loaded)
+        return {0, 0, 0};
+
+    auto sizeOf = [](const auto& img) -> std::vector<int>
+    {
+        if (!img)
+            return {0, 0, 0};
+        const auto sz = img->GetLargestPossibleRegion().GetSize();
+        return {static_cast<int>(sz[0]), static_cast<int>(sz[1]), static_cast<int>(sz[2])};
+    };
+
+    if (usingVTKImage)
+    {
+        if (!imageData)
+            return {0, 0, 0};
+        int dims[3] = {0, 0, 0};
+        imageData->GetDimensions(dims);
+        return {dims[0], dims[1], dims[2]};
+    }
+    if (eightbit)
+        return sizeOf(imageChar);
+    if (integer)
+        return sizeOf(imageInt);
+    if (rgb)
+        return sizeOf(imageRGB);
+    if (vectorised)
+        return sizeOf(imageVector);
+    return sizeOf(imageFloat);
+}
+
+std::vector<double> milxQtImage::spacing() const
+{
+    if (!loaded)
+        return {1.0, 1.0, 1.0};
+
+    auto spacingOf = [](const auto& img) -> std::vector<double>
+    {
+        if (!img)
+            return {1.0, 1.0, 1.0};
+        const auto sp = img->GetSpacing();
+        return {sp[0], sp[1], sp[2]};
+    };
+
+    if (usingVTKImage)
+    {
+        if (!imageData)
+            return {1.0, 1.0, 1.0};
+        double sp[3] = {1.0, 1.0, 1.0};
+        imageData->GetSpacing(sp);
+        return {sp[0], sp[1], sp[2]};
+    }
+    if (eightbit)
+        return spacingOf(imageChar);
+    if (integer)
+        return spacingOf(imageInt);
+    if (rgb)
+        return spacingOf(imageRGB);
+    if (vectorised)
+        return spacingOf(imageVector);
+    return spacingOf(imageFloat);
+}
+
+std::vector<double> milxQtImage::origin() const
+{
+    if (!loaded)
+        return {0.0, 0.0, 0.0};
+
+    auto originOf = [](const auto& img) -> std::vector<double>
+    {
+        if (!img)
+            return {0.0, 0.0, 0.0};
+        const auto org = img->GetOrigin();
+        return {org[0], org[1], org[2]};
+    };
+
+    if (usingVTKImage)
+    {
+        if (!imageData)
+            return {0.0, 0.0, 0.0};
+        double org[3] = {0.0, 0.0, 0.0};
+        imageData->GetOrigin(org);
+        return {org[0], org[1], org[2]};
+    }
+    if (eightbit)
+        return originOf(imageChar);
+    if (integer)
+        return originOf(imageInt);
+    if (rgb)
+        return originOf(imageRGB);
+    if (vectorised)
+        return originOf(imageVector);
+    return originOf(imageFloat);
+}
+
+std::vector<double> milxQtImage::direction() const
+{
+    std::vector<double> out = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
+    if (!loaded)
+        return out;
+
+    auto dirOf = [&](const auto& img) -> std::vector<double>
+    {
+        if (!img)
+            return out;
+        const auto d = img->GetDirection();
+        for (unsigned int i = 0; i < 3; ++i)
+            for (unsigned int j = 0; j < 3; ++j)
+                out[i * 3 + j] = d[i][j];
+        return out;
+    };
+
+    if (usingVTKImage)
+    {
+#if VTK_MAJOR_VERSION >= 9
+        if (imageData && imageData->GetDirectionMatrix())
+        {
+            vtkMatrix3x3* m = imageData->GetDirectionMatrix();
+            for (int i = 0; i < 3; ++i)
+                for (int j = 0; j < 3; ++j)
+                    out[i * 3 + j] = m->GetElement(i, j);
+        }
+#endif
+        return out;
+    }
+    if (eightbit)
+        return dirOf(imageChar);
+    if (integer)
+        return dirOf(imageInt);
+    if (rgb)
+        return dirOf(imageRGB);
+    if (vectorised)
+        return dirOf(imageVector);
+    return dirOf(imageFloat);
+}
+
+bool milxQtImage::setVTKImageFromAddress(quintptr addr)
+{
+    if (addr == 0)
+        return false;
+    vtkObjectBase* base = reinterpret_cast<vtkObjectBase*>(addr);
+    vtkImageData* src = vtkImageData::SafeDownCast(base);
+    if (!src)
+        return false;
+    setData(src); // setData(vtkSmartPointer<vtkImageData>) deep-copies into imageData
+    return true;
+}
+
+quintptr milxQtImage::vtkImageAddress() const
+{
+    return reinterpret_cast<quintptr>(imageData.GetPointer());
 }
 
 std::vector<int> milxQtImage::shape()

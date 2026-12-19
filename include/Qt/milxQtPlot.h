@@ -20,7 +20,6 @@
 
 //Qt
 #include <QSlider>
-#include <QSlider>
 
 //VTK
 #include <vtkChartXY.h>
@@ -28,6 +27,7 @@
 #include <vtkVolume.h>
 
 #include "milxQtModel.h"
+class milxQtImage;
 
 /**
     \class milxQtPlot
@@ -140,6 +140,20 @@ public:
         printDebug("Source Table is " + QString::number(table->GetNumberOfRows()) + "x" + QString::number(table->GetNumberOfColumns()));
         sourceLoaded = true;
     }
+    /*!
+        \brief Set 2D XY plot data from equal-length std::vector<double> arrays.
+    */
+    bool setXYData(const std::vector<double>& x, const std::vector<double>& y,
+                   const QString& xLabel = "x", const QString& yLabel = "y");
+    /*!
+        \brief Set 3D XYZ plot data from equal-length std::vector<double> arrays.
+    */
+    bool setXYZData(const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& z,
+                    const QString& xLabel = "x", const QString& yLabel = "y", const QString& zLabel = "z");
+    /*!
+        \brief Set plot image source directly from a milxQtImage (for surface/volume plots).
+    */
+    bool setSourceImage(milxQtImage* img, bool useGPU = false);
     /*!
         \fn milxQtPlot::GetSource()
         \brief Returns the current table source for plot held.

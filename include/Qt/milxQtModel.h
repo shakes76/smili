@@ -19,6 +19,7 @@
 #define MILXQTMODEL_H
 
 #include "milxQtRenderWindow.h"
+#include <QByteArray>
 
 #include <vtkPoints.h>
 #include <vtkCellArray.h>
@@ -269,6 +270,54 @@ public:
         \brief Returns the model data as a std vector. Support Numpy in bindings.
     */
     std::vector<double> getData();
+    /*!
+        \brief Import 3D point coordinates from a raw byte buffer ("float64" or "float32").
+    */
+    bool setPointsBuffer(const QByteArray& rawBytes, qint64 numPoints, const QString& scalarType = "float64");
+    /*!
+        \brief Import uniform polygon connectivity (e.g. triangle indices) from a raw byte buffer ("int64" or "int32").
+    */
+    bool setPolysBuffer(const QByteArray& rawIndices, qint64 numCells, int vertsPerCell = 3, const QString& indexType = "int64");
+    /*!
+        \brief Import point scalar/vector array from a raw byte buffer ("float64", "float32", "int32", "uint8").
+    */
+    bool setPointScalarsBuffer(const QByteArray& rawBytes, qint64 numTuples, int numComponents = 1, const QString& scalarType = "float64", const QString& name = "Scalars");
+    /*!
+        \brief Export point coordinates as a contiguous raw byte buffer ("float64" or "float32").
+    */
+    QByteArray getPointsBuffer(const QString& targetType = "float64") const;
+    /*!
+        \brief Export uniform polygon connectivity as a contiguous int64 raw byte buffer.
+    */
+    QByteArray getPolysBuffer() const;
+    /*!
+        \brief Return number of polygon cells in the model.
+    */
+    qint64 numberOfPolys() const;
+    /*!
+        \brief Return vertices per cell if uniform, 0 if empty, or -1 if mixed cell sizes.
+    */
+    int polysVertsPerCell() const;
+    /*!
+        \brief Export named (or active) point scalar/vector array as a raw byte buffer.
+    */
+    QByteArray getPointScalarsBuffer(const QString& name = "") const;
+    /*!
+        \brief Return canonical scalar type name of named (or active) point scalars array.
+    */
+    QString pointScalarsType(const QString& name = "") const;
+    /*!
+        \brief Return number of components of named (or active) point scalars array.
+    */
+    int pointScalarsComponents(const QString& name = "") const;
+    /*!
+        \brief Deep-copy a vtkPolyData from its raw pointer address (for native Python vtk/vtkmodules interop).
+    */
+    bool setVTKPolyDataFromAddress(quintptr addr);
+    /*!
+        \brief Return the raw pointer address of the internal vtkPolyData (0 if null).
+    */
+    quintptr vtkPolyDataAddress() const;
 #if VTK_MAJOR_VERSION <=5
     /*!
         \fn milxQtModel::GetOutputPort()

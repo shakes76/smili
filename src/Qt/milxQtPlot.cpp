@@ -16,6 +16,7 @@
   limitations under the License.
 =========================================================================*/
 #include "milxQtPlot.h"
+#include "milxQtImage.h"
 
 #include <QMenu>
 #include <QDialog>
@@ -32,6 +33,8 @@
 #include <vtkPolyDataNormals.h>
 #include <vtkAxis.h>
 #include <vtkTextProperty.h>
+#include <vtkDoubleArray.h>
+#include <vtkPointData.h>
 //Volume Rendering
 #include <vtkColorTransferFunction.h>
 #include <vtkPiecewiseFunction.h>
@@ -74,6 +77,96 @@ milxQtPlot::milxQtPlot(QWidget *theParent, bool contextSystem) : milxQtModel(the
 
     createActions();
     createConnections();
+}
+
+bool milxQtPlot::setXYData(const std::vector<double>& x, const std::vector<double>& y,
+                           const QString& xLabel, const QString& yLabel)
+{
+    if (x.empty() || x.size() != y.size())
+    {
+        printError("setXYData: x and y must be non-empty and of equal length.");
+        return false;
+    }
+
+    vtkSmartPointer<vtkTable> tbl = vtkSmartPointer<vtkTable>::New();
+    vtkSmartPointer<vtkDoubleArray> colX = vtkSmartPointer<vtkDoubleArray>::New();
+    colX->SetName(xLabel.toUtf8().constData());
+    colX->SetNumberOfTuples(static_cast<vtkIdType>(x.size()));
+    vtkSmartPointer<vtkDoubleArray> colY = vtkSmartPointer<vtkDoubleArray>::New();
+    colY->SetName(yLabel.toUtf8().constData());
+    colY->SetNumberOfTuples(static_cast<vtkIdType>(y.size()));
+
+    for (size_t i = 0; i < x.size(); ++i)
+    {
+        colX->SetValue(static_cast<vtkIdType>(i), x[i]);
+        colY->SetValue(static_cast<vtkIdType>(i), y[i]);
+    }
+
+    tbl->AddColumn(colX);
+    tbl->AddColumn(colY);
+    SetSource(tbl);
+    setPlotType2D(0, 1);
+    return true;
+}
+
+bool milxQtPlot::setXYZData(const std::vector<double>& x, const std::vector<double>& y, const std::vector<double>& z,
+                            const QString& xLabel, const QString& yLabel, const QString& zLabel)
+{
+    if (x.empty() || x.size() != y.size() || x.size() != z.size())
+    {
+        printError("setXYZData: x, y, and z must be non-empty and of equal length.");
+        return false;
+    }
+
+    vtkSmartPointer<vtkTable> tbl = vtkSmartPointer<vtkTable>::New();
+    vtkSmartPointer<vtkDoubleArray> colX = vtkSmartPointer<vtkDoubleArray>::New();
+    colX->SetName(xLabel.toUtf8().constData());
+    colX->SetNumberOfTuples(static_cast<vtkIdType>(x.size()));
+    vtkSmartPointer<vtkDoubleArray> colY = vtkSmartPointer<vtkDoubleArray>::New();
+    colY->SetName(yLabel.toUtf8().constData());
+    colY->SetNumberOfTuples(static_cast<vtkIdType>(y.size()));
+    vtkSmartPointer<vtkDoubleArray> colZ = vtkSmartPointer<vtkDoubleArray>::New();
+    colZ->SetName(zLabel.toUtf8().constData());
+    colZ->SetNumberOfTuples(static_cast<vtkIdType>(z.size()));
+
+    for (size_t i = 0; i < x.size(); ++i)
+    {
+        colX->SetValue(static_cast<vtkIdType>(i), x[i]);
+        colY->SetValue(static_cast<vtkIdType>(i), y[i]);
+        colZ->SetValue(static_cast<vtkIdType>(i), z[i]);
+    }
+
+    tbl->AddColumn(colX);
+    tbl->AddColumn(colY);
+    tbl->AddColumn(colZ);
+    SetSource(tbl);
+    setPlotType3D(0, 1, 2);
+    return true;
+}
+
+bool milxQtPlot::setSourceImage(milxQtImage* img, bool useGPU)
+{
+    if (!img || !img->isLoaded())
+        return false;
+
+    vtkSmartPointer<vtkImageData> out = img->GetOutput();
+    if (!out || !out->GetPointData() || !out->GetPointData()->GetScalars())
+    {
+        if (img->is8BitImage() && img->GetCharImage())
+            out = milx::Image<charImageType>::ConvertITKImageToVTKImage(img->GetCharImage());
+        else if (img->is32BitImage() && img->GetIntImage())
+            out = milx::Image<intImageType>::ConvertITKImageToVTKImage(img->GetIntImage());
+        else if (img->isRGBImage() && img->GetRGBImage())
+            out = milx::Image<rgbImageType>::ConvertITKImageToVTKImage(img->GetRGBImage());
+        else if (img->GetFloatImage())
+            out = milx::Image<floatImageType>::ConvertITKImageToVTKImage(img->GetFloatImage());
+    }
+
+    if (!out || !out->GetPointData() || !out->GetPointData()->GetScalars())
+        return false;
+
+    SetSource(out, img->is8BitImage(), useGPU);
+    return true;
 }
 
 milxQtPlot::~milxQtPlot()

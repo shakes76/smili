@@ -135,7 +135,8 @@ void milxQtUnifiedWindow::generateUnion()
         else
             removeModelActor(model->GetActor()); //!< Remove data from general display
 
-        qApp->processEvents(); ///Keep UI responsive
+        if (qApp)
+            qApp->processEvents(); ///Keep UI responsive
     }
     foreach(milxQtImage *img, unifyImages) //Add images
     {
@@ -155,7 +156,8 @@ void milxQtUnifiedWindow::generateUnion()
         else
             removeImageActor(img->GetImageActor()); //!< Remove data from general display
 
-        qApp->processEvents(); ///Keep UI responsive
+        if (qApp)
+            qApp->processEvents(); ///Keep UI responsive
     }
 
     milxQtRenderWindow::generateRender();

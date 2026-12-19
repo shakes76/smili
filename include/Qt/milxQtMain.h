@@ -977,7 +977,8 @@ protected slots:
     */
     inline void updateQtEvents()
     {
-        qApp->processEvents();
+        if (qApp)
+            qApp->processEvents();
     }
 
 signals:
