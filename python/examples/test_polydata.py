@@ -1,26 +1,18 @@
-'''
-Test the Python SMILI bindings with polydata
-'''
+"""Interactive example: load and display a VTP/VTK surface mesh."""
 import sys
-from PySMILI import milxQtModel, milxQtFile
-# from PySide2 import QtWidgets
 from PySide6 import QtWidgets
+import PySMILI
 
-filename = "Bunny.vtp"
+filename = sys.argv[1] if len(sys.argv) > 1 else "Bunny.vtp"
 
 if __name__ == "__main__":
-    #setup Qt app
-    app = QtWidgets.QApplication(sys.argv)
+    app = PySMILI.ensure_qapp(sys.argv)
     mainWindow = QtWidgets.QMainWindow()
-
     app.setOrganizationName("PySMILI")
     app.setApplicationName("PolyData Viewer")
 
-    fileIO = milxQtFile()
-    model = milxQtModel()
-
-    fileIO.openModel(filename, model)
-
+    model = PySMILI.read_model(filename)
+    model.setParent(mainWindow)
     model.generateModel()
     model.colourMapToJet()
     model.setWindowTitle("Model")
@@ -29,5 +21,4 @@ if __name__ == "__main__":
     mainWindow.resize(512, 512)
     mainWindow.show()
 
-    app.exec()
-    print("Done")
+    sys.exit(app.exec())
