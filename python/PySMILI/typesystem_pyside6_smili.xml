@@ -1,158 +1,71 @@
 <?xml version="1.0" ?>
-<!-- The package name -->
-<typesystem package="PySMILI">
-    <!-- Example of turning off the 'using' directive for a namespace -->
-    <!-- <namespace-type name="std" generate-using="yes"/>
-    
-    <extra-includes>
-        <include file-name="limits" system="yes"/>
-    </extra-includes> -->
-    
-    <!-- Pre-defined typesystem that contains types used by our class
-        PySide has one typesystem for each module, here we use only the widgets
-        typesystem because it already include gui and core typesystem -->
-    <!-- <load-typesystem name="shiboken_builtins.xml" /> -->
-    <!-- <load-typesystem name="shiboken_containers.xml" /> -->
+<!--
+  Shiboken6 typesystem for SMILI's _pysmili C++ extension module.
+  Direct wrapping of VTK data classes (vtkImageData, vtkPolyData, vtkPoints,
+  vtkPointSet) is intentionally omitted; use PySMILI's QByteArray/NumPy bridges
+  and optional pointer-address bridge for native vtk/vtkmodules interoperability.
+-->
+<typesystem package="_pysmili">
     <load-typesystem name="typesystem_widgets.xml" generate="no" />
     <load-typesystem name="typesystem_openglwidgets.xml" generate="no" />
 
-    <!-- Our classes are declared in a namespace, so we should define this -->
-    <namespace-type name="milx" visible="no">
-        <!-- <object-type name="Math" generate="no"/> -->
-        <!-- <object-type name="Model"/> -->
-        <!-- <object-type name="File"/> -->
-    </namespace-type>
-
-    <!-- this is used in a public virtual pure function we need to declare it
-        otherwise shiboken will ignore the function and will fail to create a wrapper -->
-    <!-- <primitive-type name="DropAreaWithCentralFrame"/>
-    <primitive-type name="SideBar"/>-->
-
-    <!-- Some public enum and flags -->
-    <enum-type name="vtkTypesDataObject" />
-    <enum-type name="vnl_matrix_type" />
-    <enum-type name="vtkEventDataDevice" />
-    <enum-type name="vtkEventDataDeviceInput" />
-    <enum-type name="vtkEventDataAction" />
-    <enum-type name="VTKCellType" />
+    <!-- Public global enums used by wrapped milxQt / QVTKOpenGLNativeWidget APIs -->
     <enum-type name="ViewType" />
     <enum-type name="ViewerType" />
     <enum-type name="OrientationType" />
     <enum-type name="GlyphType" />
 
-    <!-- Externals like ITK to detect Arrays and Images -->
-	<!-- <namespace-type name="itk" visible="no">  -->
-        <!-- <object-type name="Array" generate="no"/>
-        <object-type name="Image"/> -->
-	<!-- </namespace-type> -->
-
-    <!-- Externals like VTK to detect QWidget properly -->
-    <!-- <object-type name="vtkWeakPointerBase" generate="no"/>
-    <object-type name="vtkSmartPointerBase" generate="no"/>
-    <object-type name="vtkSmartPointer" generate="no"/>
-    <object-type name="vtkMatrix4x4" generate="no"/> -->
-    <!-- <object-type name="QVTKWidget" generate="no"/> -->
+    <!-- Qt/VTK base widget required by milxQtWindow inheritance hierarchy -->
     <object-type name="QVTKOpenGLNativeWidget" />
-    <!-- <object-type name="vtkObjectBase"/> -->
-    <!-- <object-type name="vtkObject"/> -->
-    <object-type name="vtkPointSet" />
-    <object-type name="vtkPoints" />
-	<object-type name="vtkPolyData" />
-	<object-type name="vtkImageData" />
-    <!-- <object-type name="vtkDataSet"/>
-    <object-type name="vtkDataObject" generate="no"/> -->
 
-	<!-- <overload-removal type="long long int" replaces="int"/> -->
-
-    <!-- Reject classes or functions -->
-    <!-- <rejection class="vtkPolyData" field-name="GetCellBounds" argument-type="*" /> -->
-    <rejection class="*" function-name="GetCellBounds" />
-    <rejection class="*" function-name="GetCell" />
-    <rejection class="*" function-name="GetCellPoints" />
-    <rejection class="*" function-name="GetPoint" />
-    <rejection class="*" function-name="FindPoint" />
-    <rejection class="*" function-name="ComputeCellId" />
-    <rejection class="*" function-name="ComputePointId" />
-    <rejection class="*" function-name="CopyAndCastFrom" />
-    <rejection class="*" function-name="GetScalarPointer" />
-    <rejection class="*" function-name="GetIncrements" />
-    <rejection class="*" function-name="GetDimensions" />
-    <rejection class="*" function-name="GenerateGhostArray" />
-
-    <rejection
-        class="vtkImageData"
-        function-name="GetOrigin"
-        argument-type="double[3]"
-    />
-    <rejection
-        class="vtkImageData"
-        function-name="SetOrigin"
-        argument-type="const double[3]"
-    />
-    <rejection
-        class="vtkImageData"
-        function-name="SetExtent"
-        argument-type="int[6]"
-    />
-    <rejection
-        class="vtkImageData"
-        function-name="SetDirectionMatrix"
-        argument-type="const double[9]"
-    />
-    <rejection
-        class="vtkImageData"
-        function-name="SetDimensions"
-        argument-type="const int[3]"
-    />
-    <rejection
-        class="vtkImageData"
-        function-name="TransformPhysicalPlaneToContinuousIndex"
-        argument-type="double[4]"
-    />
-    <rejection
-        class="vtkImageData"
-        function-name="GetScalarIndex"
-        argument-type="int[3]"
-    />
-	<rejection
-        class="vtkDataSet"
-        function-name="GetScalarRange"
-        argument-type="double[2]"
-    />
-    <rejection
-        class="milxQtModel"
-        function-name="enableOutline"
-        argument-type="vtkDataObject*"
-    />
-
-    <!-- our classes
-            For class we can use two types:
-            object-type: class that does not have a copy-constructor and can not be passed as value to functions;
-            value-type: class that can be passed as value for functions
-            Here we only use 'object-type' since all our classes are derived from QWidget
-        -->
+    <!-- Core SMILI milxQt classes -->
     <object-type name="milxQtWindow">
         <include file-name="pysidesignal.h" location="global" />
     </object-type>
-    <!-- <object-type name="milxQtUnifiedWindow"/> -->
-    <object-type name="milxQtRenderWindow">
-        <!-- <object-type name="LabelledAction"/>-->
-        <!-- this class contains a internal enum, so it should be declared
-                inside of the object-type -->
-        <!--<enum-type name="ViewType"/>
-        <enum-type name="ViewerType"/>
-        <enum-type name="OrientationType"/> -->
-    </object-type>
+    <object-type name="milxQtRenderWindow" />
     <object-type name="milxQtModel" />
-    <object-type name="milxQtImage">
-        <!-- <function
-            name="setData"
-            signature="setData(const std::vector&lt;double&gt;&amp; inputImage, const int width, const int height, const int depth, const double spacing)"
-        >
-            <argument index="0" name="inputImage" />
-        </function> -->
-    </object-type>
+    <object-type name="milxQtImage" />
     <object-type name="milxQtFile" />
     <object-type name="milxQtPlot" />
-    <object-type name="milxQtMain" />
+    <object-type name="milxQtMain">
+        <!-- QWebEngineView typesystem is not loaded to keep bindings lightweight -->
+        <rejection class="milxQtMain" function-name="activeWebView" />
+
+        <!-- Transfer ownership to C++ when widgets are added into QMdiArea (WA_DeleteOnClose) -->
+        <modify-function signature="addRender(milxQtRenderWindow*)">
+            <modify-argument index="1">
+                <define-ownership class="target" owner="c++" />
+            </modify-argument>
+        </modify-function>
+        <modify-function signature="addImage(milxQtImage*)">
+            <modify-argument index="1">
+                <define-ownership class="target" owner="c++" />
+            </modify-argument>
+        </modify-function>
+        <modify-function signature="addModel(milxQtModel*)">
+            <modify-argument index="1">
+                <define-ownership class="target" owner="c++" />
+            </modify-argument>
+        </modify-function>
+        <modify-function signature="display(milxQtRenderWindow*)">
+            <modify-argument index="1">
+                <define-ownership class="target" owner="c++" />
+            </modify-argument>
+        </modify-function>
+        <modify-function signature="display(milxQtImage*)">
+            <modify-argument index="1">
+                <define-ownership class="target" owner="c++" />
+            </modify-argument>
+        </modify-function>
+        <modify-function signature="display(milxQtModel*)">
+            <modify-argument index="1">
+                <define-ownership class="target" owner="c++" />
+            </modify-argument>
+        </modify-function>
+        <modify-function signature="predisplay(milxQtImage*)">
+            <modify-argument index="1">
+                <define-ownership class="target" owner="c++" />
+            </modify-argument>
+        </modify-function>
+    </object-type>
 </typesystem>

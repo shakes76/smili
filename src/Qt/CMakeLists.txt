@@ -53,7 +53,16 @@ link_directories(${ITK_LIBRARY_DIRS} ${VTK_LIBRARY_DIRS} ${LIBRARY_OUTPUT_PATH})
 add_library (milx-Qt SHARED ${MILXQT_HEADERS} ${MILXQT_SOURCES} ${MILXQT_MOCS} ${MILXQT_UI_MOCS} ${MILXQT_UIS} ${MILXQT_SRC_UI_CPP} ${MILXQT_RCCS})
 
 target_compile_definitions(milx-Qt PUBLIC MILXQT_DLL PRIVATE MILXQT_MAKEDLL)
-target_include_directories(milx-Qt PUBLIC ${MILXQT_INCLUDE_DIRS} ${ZLIB_INCLUDES} ${CMAKE_CURRENT_BINARY_DIR})
+if(USE_VTK)
+    target_compile_definitions(milx-Qt PUBLIC VTK_MAJOR_VERSION=${VTK_MAJOR_VERSION})
+endif()
+if(USE_ITK)
+    target_compile_definitions(milx-Qt PUBLIC ITK_VERSION_MAJOR=${ITK_VERSION_MAJOR})
+    if(ITK_USE_REVIEW OR "${ITK_VERSION_MAJOR}" GREATER 3)
+        target_compile_definitions(milx-Qt PUBLIC ITK_REVIEW)
+    endif()
+endif()
+target_include_directories(milx-Qt PUBLIC ${MILXQT_INCLUDE_DIRS} ${ZLIB_INCLUDES} ${CMAKE_CURRENT_BINARY_DIR} ${ITK_INCLUDE_DIRS} ${VTK_INCLUDE_DIRS})
 
 # Set the build version (VERSION) and the API version (SOVERSION)
 SET_TARGET_PROPERTIES(milx-Qt
@@ -75,14 +84,14 @@ set_target_properties(milx-Qt
 
 set_target_properties(milx-Qt PROPERTIES INTERFACE_LINK_DIRECTORIES "${ITK_LIBRARY_DIRS};${VTK_LIBRARY_DIRS};${LIBRARY_OUTPUT_PATH}")
 
-#Needed to prevent imporoper linking when VTK 5 is installed side-by-side with VTK 6
+#Needed to prevent improper linking when VTK 5 is installed side-by-side with VTK 6
 IF("${VTK_MAJOR_VERSION}" LESS 6) #If not VTK 6 or above
   set(VTK_QT_LIBRARIES ${VTK_LIBRARIES} QVTK)
 ELSE("${VTK_MAJOR_VERSION}" LESS 6) #If VTK 6 or above
   set(VTK_QT_LIBRARIES ${VTK_LIBRARIES})
 ENDIF("${VTK_MAJOR_VERSION}" LESS 6) 
 
-TARGET_LINK_LIBRARIES(milx-Qt milx-SMILI vtk-ext ${VTK_LIBRARIES} ${VTK_QT_LIBRARIES} ${QT_LIBRARIES} ${ITK_LIBRARIES} ${ITK_REVIEW_LIBRARIES} ${ZLIB_LIBRARIES})
+TARGET_LINK_LIBRARIES(milx-Qt milx-SMILI vtk-ext ${VTK_QT_LIBRARIES} ${QT_LIBRARIES} ${ITK_LIBRARIES} ${ITK_REVIEW_LIBRARIES} ${ZLIB_LIBRARIES})
 
 IF("${VTK_MAJOR_VERSION}" VERSION_GREATER_EQUAL "9")
   vtk_module_autoinit(TARGETS milx-Qt MODULES ${VTK_LIBRARIES})
