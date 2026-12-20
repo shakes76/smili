@@ -124,6 +124,7 @@ Following the initial migration of SMILI from Qt 4 / VTK 7 to Qt 6 / VTK 9, a st
 | **Phase 3** | Qt 6 GUI Signal/Slot Modernization, `QMdiArea` Subwindow Management & `sMILX` Stability | [`docs/review/phase3-qt6-gui-stability.md`](docs/review/phase3-qt6-gui-stability.md) |
 | **Phase 4** | Biomedical Imaging Orientation, NIfTI-to-Mesh Patient-Space Registration, 4D/DTI Volumes & Array Bridges | [`docs/review/phase4-medical-imaging-workflows.md`](docs/review/phase4-medical-imaging-workflows.md) |
 | **Phase 5** | End-to-End Verification (`8/8` CTest Suites), Consolidated Audit Summary & Phase 6 Python Bindings Roadmap | [`docs/review/phase5-remediation-roadmap.md`](docs/review/phase5-remediation-roadmap.md) |
+| **Phase 6** | Shiboken6 (`PySMILI`) Python Bindings, NumPy/VTK Bridges & 46-Test Pytest/CTest Suite | [`docs/review/phase6-python-shiboken-bindings.md`](docs/review/phase6-python-shiboken-bindings.md) |
 
 ---
 
@@ -137,6 +138,8 @@ Following the initial migration of SMILI from Qt 4 / VTK 7 to Qt 6 / VTK 9, a st
 - **[Phase 3: Qt 6 GUI Architecture & `sMILX` Stability (`docs/review/phase3-qt6-gui-stability.md`)](docs/review/phase3-qt6-gui-stability.md)**
 - **[Phase 4: Biomedical Imaging & Scientific Visualization (`docs/review/phase4-medical-imaging-workflows.md`)](docs/review/phase4-medical-imaging-workflows.md)**
 - **[Phase 5: Final Verification & Phase 6 Python Roadmap (`docs/review/phase5-remediation-roadmap.md`)](docs/review/phase5-remediation-roadmap.md)**
+- **[Phase 6: Shiboken6 (`PySMILI`) Python Bindings & NumPy/VTK Bridges (`docs/review/phase6-python-shiboken-bindings.md`)](docs/review/phase6-python-shiboken-bindings.md)**
+- **[PySMILI Build, Install & Usage Guide (`python/README.md`)](python/README.md)**
 
 ### 2. Developer & Design Documentation (`docs/`)
 - **[Project Description (`docs/description.txt`)](docs/description.txt)** — Overview of SMILI and `sMILX` capabilities.
@@ -168,5 +171,5 @@ Following the initial migration of SMILI from Qt 4 / VTK 7 to Qt 6 / VTK 9, a st
 
 - **DICOM Plugin (`plugin/dicom/`)**: Built when `BUILD_PLUGINS=ON` and `BUILD_DICOM_PLUGIN=ON` using ITK's GDCM DICOM series reader/browser.
 - **Animate Plugin (`plugin/animate/`)**: Built when `BUILD_PLUGINS=ON` and `BUILD_ANIMATE_PLUGIN=ON` for generating movies and camera orbit animations (supports FFMPEG/AVI/Ogg writers depending on VTK configuration).
-- **Python Bindings (`PySMILI` / `python/PySMILI/`)**: Enabled via `-DPYTHON_BINDINGS=ON` using PySide6/Shiboken6. A roadmap for cross-platform Windows & Linux `PythonQt` and `Shiboken6` modernization is detailed in [Phase 5 Section 4 (`docs/review/phase5-remediation-roadmap.md`)](docs/review/phase5-remediation-roadmap.md#4-roadmap-for-phase-6-cross-platform-python-bindings-pythonqt--shiboken6).
+- **Python Bindings (`PySMILI` / `python/PySMILI/`)**: Enabled via `-DPYTHON_BINDINGS=ON` using PySide6/Shiboken6, with NumPy and native `vtkmodules` bridges and an automated pytest/CTest suite. See the **[PySMILI Build, Install & Usage Guide (`python/README.md`)](python/README.md)** and [Phase 6 Report (`docs/review/phase6-python-shiboken-bindings.md`)](docs/review/phase6-python-shiboken-bindings.md). *(The separate embedded `PythonQt` console plugin in `plugin/python/` remains deferred with `BUILD_PYTHON_PLUGIN=OFF`.)*
 - **Batch & Automation Scripts (`scripts/`)**: Example scripts for `sMILX` (`smilx_*`) and multiprocessing batch scripts (`batch_*`) for CLI/GUI tools (`milxOverlay`, etc.) are provided in the [`scripts/`](scripts/) directory.
